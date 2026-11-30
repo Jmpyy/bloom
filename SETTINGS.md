@@ -2,6 +2,9 @@
 
 ## Agent notifications
 
+`bloom-agent-always-animate` is a string boolean, default `"false"`. When `"true"`, AI
+activity animates even if Windows animation effects are off.
+
 `bloom-agent-alerts-enabled` is a string boolean, default `"true"`, controlling
 Claude Code, Codex and OpenCode live activities and notch notifications. Each agent must also be
 connected in Settings → Integrations. Hooks/plugins live in the agent's own user

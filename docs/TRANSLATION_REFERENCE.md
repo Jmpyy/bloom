@@ -85,6 +85,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.general.updateIndicatorDesc` | Show green dot when update available |
 | `settings.general.time24h` | 24-Hour Time |
 | `settings.general.time24hDesc` | Use 24-hour clock format |
+| `settings.general.desktopMode` | Desktop PC Mode |
+| `settings.general.desktopModeDesc` | Replace laptop controls (Wi-Fi, Bluetooth, Brightness, Battery) with Microphone and OBS controls |
+| `settings.general.excludeFromCapture` | Hide from OBS / Screen Capture |
+| `settings.general.excludeFromCaptureDesc` | Keep Bloom overlays invisible in OBS Display Capture and screen shares |
 | `settings.general.lowBattery` | Low Battery Alert |
 | `settings.general.lowBatteryDesc` | Trigger at {{percent}}% |
 | `settings.general.reset` | Reset to Defaults |
@@ -350,6 +354,20 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.restartBloom` | Restart Bloom |
 | `notch.commandCenter.volume` | Volume |
 | `notch.commandCenter.brightness` | Brightness |
+| `notch.commandCenter.microphone` | Microphone |
+| `notch.commandCenter.micVolume` | Mic Gain |
+| `notch.commandCenter.muted` | Muted |
+| `notch.commandCenter.live` | Live |
+| `notch.commandCenter.micUnavailable` | No mic detected |
+| `notch.commandCenter.muteMic` | Mute microphone |
+| `notch.commandCenter.unmuteMic` | Unmute microphone |
+| `notch.commandCenter.micHint` | Left-click to mute/unmute, Right-click for Windows Sound settings |
+| `notch.commandCenter.obsPrivacy` | OBS Privacy |
+| `notch.commandCenter.hiddenInObs` | Hidden in OBS |
+| `notch.commandCenter.visibleInObs` | Visible in OBS |
+| `notch.commandCenter.obsHint` | Toggle hiding Bloom overlays from OBS Display Capture and screen shares |
+| `notch.commandCenter.soundSettings` | Sound |
+| `notch.commandCenter.openSoundSettings` | Open Windows Sound settings |
 
 ## Weather → Conditions
 
@@ -874,6 +892,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentIntegrations.title` | Notch Notifications |
 | `agentIntegrations.description` | A live activity while your agent works, with alerts when it needs you |
 | `agentIntegrations.toggleLabel` | Agent notch notifications |
+| `agentIntegrations.mascotTitle` | Animated Companion |
+| `agentIntegrations.mascotDescription` | Expressive Coucou-style mascot that reacts while your AI thinks, reads, edits, and finishes |
+| `agentIntegrations.mascotToggleLabel` | Animated AI companion mascot |
+| `agentIntegrations.alwaysAnimateTitle` | Always Animate AI Activity |
+| `agentIntegrations.alwaysAnimateDescription` | Play AI animations even when Windows animation effects are off |
 | `agentIntegrations.previewLabel` | Agent notification preview |
 | `agentIntegrations.previewAgent` | Preview agent |
 | `agentIntegrations.previewEvent` | Preview event |

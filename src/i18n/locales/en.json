@@ -736,6 +736,8 @@
 		"mascotTitle": "Animated Companion",
 		"mascotDescription": "Expressive Coucou-style mascot that reacts while your AI thinks, reads, edits, and finishes",
 		"mascotToggleLabel": "Animated AI companion mascot",
+		"alwaysAnimateTitle": "Always Animate AI Activity",
+		"alwaysAnimateDescription": "Play AI animations even when Windows animation effects are off",
 		"previewLabel": "Agent notification preview",
 		"previewAgent": "Preview agent",
 		"previewEvent": "Preview event",

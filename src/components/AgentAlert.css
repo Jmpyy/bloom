@@ -13,19 +13,59 @@
 	border-radius: inherit;
 	overflow: hidden;
 }
-.agent-alert.has-mascot::before {
-	content: "";
+/* The island pads its content by 12px; reach over that padding so the colour
+   fills the whole surface, and keep the content where it was. */
+.bloom .agent-alert {
+	inset: 0 -12px;
+	padding: 0 28px;
+}
+@property --agent-aura {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: transparent;
+}
+.agent-alert.has-mascot {
+	transition: --agent-aura 450ms ease;
+}
+/* Edge-to-edge tint with a slow light drifting across it. The light moves by
+   transform only, so it stays on the compositor. */
+.agent-aura {
 	position: absolute;
 	inset: 0;
+	overflow: hidden;
 	pointer-events: none;
 	border-radius: inherit;
-	opacity: 0.42;
-	background: radial-gradient(
-		96px 40px at 26px 50%,
-		var(--agent-aura, rgba(140, 130, 255, 0.35)),
-		transparent 78%
+	background: linear-gradient(
+		90deg,
+		rgb(from var(--agent-aura) r g b / 0.34),
+		rgb(from var(--agent-aura) r g b / 0.14) 55%,
+		rgb(from var(--agent-aura) r g b / 0.22)
 	);
-	transition: opacity 220ms ease;
+}
+.agent-aura::after {
+	content: "";
+	position: absolute;
+	inset: 0 25%;
+	background: radial-gradient(
+		closest-side,
+		rgb(from var(--agent-aura) r g b / 0.32),
+		transparent
+	);
+	opacity: 0.6;
+}
+.agent-alert.kind-working .agent-aura::after {
+	animation: agent-aura-drift 5s ease-in-out infinite alternate;
+}
+.agent-alert.kind-attention .agent-aura::after {
+	animation: agent-aura-breathe 1.8s ease-in-out infinite;
+}
+@keyframes agent-aura-drift {
+	from { transform: translateX(-75%); }
+	to { transform: translateX(75%); }
+}
+@keyframes agent-aura-breathe {
+	0%, 100% { opacity: 0.25; transform: scaleX(1.5); }
+	50% { opacity: 1; transform: scaleX(2); }
 }
 .agent-alert.agent-tone-antigravity {
 	--agent-aura: rgba(124, 132, 255, 0.42);
@@ -324,15 +364,25 @@
 	border-radius: 0;
 	object-fit: contain;
 }
+/* Set by AgentAlert from the system preference, unless the user opted in. */
+.agent-alert.reduce-motion,
+.agent-alert.reduce-motion *,
+.agent-alert.reduce-motion .agent-aura::after {
+	animation: none !important;
+	transition: none !important;
+}
+.agent-alert.reduce-motion.kind-working .agent-activity-status {
+	background: none;
+	color: var(--bloom-text, white);
+}
 @media (prefers-reduced-motion: reduce) {
-	.agent-alert *,
 	.agent-bubble {
 		animation: none !important;
 		transition: none !important;
 	}
 }
 
-@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+@media (forced-colors: active) {
 	.agent-alert.kind-working .agent-activity-status {
 		background: none;
 		color: var(--bloom-text, white);

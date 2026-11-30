@@ -67,11 +67,18 @@ export function AgentAlert({
 	useSettingsSync({
 		"bloom-agent-mascot-enabled": { set: setMascotSetting, defaultValue: true }
 	});
+	const [alwaysAnimate, setAlwaysAnimate] = useState(
+		() => localStorage.getItem("bloom-agent-always-animate") === "true"
+	);
+	useSettingsSync({
+		"bloom-agent-always-animate": { set: setAlwaysAnimate, defaultValue: false }
+	});
 	const useMascot = mascotProp ?? mascotSetting;
 	useLayoutEffect(() => {
 		const container = containerRef.current;
 		if (!container || !onWidthChange) return;
-		const status = container.querySelector<HTMLElement>(".agent-activity-status");
+		// While labels cross-fade the outgoing one comes first; fit the new one.
+		const status = [...container.querySelectorAll<HTMLElement>(".agent-activity-status")].slice(-1)[0];
 		const elapsed = container.querySelector<HTMLElement>(".agent-elapsed");
 		if (!status || !elapsed) return;
 		const measure = () =>
@@ -84,7 +91,8 @@ export function AgentAlert({
 		measure();
 		return () => observer.disconnect();
 	}, [onWidthChange, alert.kind, alert.activity, useMascot]);
-	const reducedMotion = useReducedMotion();
+	const systemReducedMotion = useReducedMotion();
+	const reducedMotion = systemReducedMotion && !alwaysAnimate;
 	const [fallbackStart] = useState(Date.now);
 	const working = alert.kind === "working";
 	const mood = moodForAlert(alert.kind, alert.activity);
@@ -99,21 +107,19 @@ export function AgentAlert({
 	return (
 		<motion.div
 			ref={containerRef}
-			className={`agent-alert agent-tone-${alert.agent} kind-${alert.kind}${useMascot ? " has-mascot" : ""}`}
+			className={`agent-alert agent-tone-${alert.agent} kind-${alert.kind}${useMascot ? " has-mascot" : ""}${reducedMotion ? " reduce-motion" : ""}`}
 			data-activity={working ? (alert.activity ?? "thinking") : undefined}
 			style={{ pointerEvents: isPresent ? "auto" : "none" }}
 			role="status"
 			aria-live="polite"
 			aria-label={description}
-			initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -5, scale: 0.94 }}
-			animate={{ opacity: 1, y: 0, scale: 1 }}
-			exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.96 }}
-			transition={
-				reducedMotion
-					? { duration: 0 }
-					: { type: "spring", stiffness: 460, damping: 28, mass: 0.7 }
-			}
+			// Fade only: scaling this layer would pull the colour off the island's edges.
+			initial={{ opacity: 0 }}
+			animate={{ opacity: 1 }}
+			exit={{ opacity: 0 }}
+			transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeOut" }}
 		>
+			{useMascot && <div className="agent-aura" aria-hidden="true" />}
 			<div className="agent-activity-label">
 				{useMascot ? (
 					<div className="agent-mascot-wrap">

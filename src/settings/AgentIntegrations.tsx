@@ -38,6 +38,24 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 	useSettingsSync({
 		"bloom-agent-mascot-enabled": { set: setMascotEnabled, defaultValue: true }
 	});
+	const [alwaysAnimate, setAlwaysAnimate] = useState(
+		() => localStorage.getItem("bloom-agent-always-animate") === "true"
+	);
+	useSettingsSync({
+		"bloom-agent-always-animate": { set: setAlwaysAnimate, defaultValue: false }
+	});
+	const toggleAlwaysAnimate = async () => {
+		const next = !alwaysAnimate;
+		setAlwaysAnimate(next);
+		localStorage.setItem("bloom-agent-always-animate", String(next));
+		try {
+			await invoke("save_setting", { key: "bloom-agent-always-animate", value: String(next) });
+		} catch (e) {
+			setAlwaysAnimate(!next);
+			localStorage.setItem("bloom-agent-always-animate", String(!next));
+			setError(String(e));
+		}
+	};
 	const toggleMascot = async () => {
 		const next = !mascotEnabled;
 		setMascotEnabled(next);
@@ -137,7 +155,6 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 					icon={Sparkles}
 					label={t("agentIntegrations.mascotTitle")}
 					desc={t("agentIntegrations.mascotDescription")}
-					divider={false}
 				>
 					<label className="toggle-switch">
 						<input
@@ -145,6 +162,22 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 							type="checkbox"
 							checked={mascotEnabled}
 							onChange={() => void toggleMascot()}
+						/>
+						<span className="slider" />
+					</label>
+				</SettingRow>
+				<SettingRow
+					icon={Sparkles}
+					label={t("agentIntegrations.alwaysAnimateTitle")}
+					desc={t("agentIntegrations.alwaysAnimateDescription")}
+					divider={false}
+				>
+					<label className="toggle-switch">
+						<input
+							aria-label={t("agentIntegrations.alwaysAnimateTitle")}
+							type="checkbox"
+							checked={alwaysAnimate}
+							onChange={() => void toggleAlwaysAnimate()}
 						/>
 						<span className="slider" />
 					</label>
