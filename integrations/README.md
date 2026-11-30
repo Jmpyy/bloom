@@ -35,6 +35,12 @@ need an update. Remote/WSL sessions are not supported by this Windows-local brid
   compared too, so a reused process ID is not mistaken for the same agent.
 - Codex: `UserPromptSubmit` and tool hooks → working; `Stop` → response ready;
   `PermissionRequest` → working (approval may be automatic or manual); `Interrupt` and `SessionEnd` → clear.
+- Antigravity: `PreInvocation` → thinking; `PostToolUse` → editing/reading/running;
+  `Stop` → response ready, error, or still working while `fullyIdle` is false.
+  Its payload does not name the event, so each hook passes `-HookEvent`. Bloom does
+  not register `PreToolUse`, which requires a permission decision. Hooks live under
+  the `bloom` key of `~/.gemini/config/hooks.json` (`ANTIGRAVITY_CONFIG_DIR` overrides
+  the folder). Connections made before this change show **Update**.
 - OpenCode: `session.idle` → response ready; `permission.asked` and
   `question.asked` → attention; `session.error` → error. `session.status` (busy/retry)
   and tool hooks → working; permission/question replies → thinking; `session.deleted`

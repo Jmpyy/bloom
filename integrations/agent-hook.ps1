@@ -1,4 +1,8 @@
-param([ValidateSet('claude', 'codex', 'antigravity')][string]$Agent)
+param(
+    [ValidateSet('claude', 'codex', 'antigravity')][string]$Agent,
+    # Antigravity does not name the event in its payload, so its hooks pass it here.
+    [string]$HookEvent
+)
 # Bloom-owned hook. Always advisory: no approval decisions and no agent output.
 $ErrorActionPreference = 'Stop'
 try {
@@ -8,15 +12,18 @@ try {
     try { $startedAt = [DateTimeOffset]::new((Get-Process -Id $PID).StartTime).ToUnixTimeMilliseconds() } catch {}
     [System.Net.ServicePointManager]::Expect100Continue = $false
     $eventData = [Console]::In.ReadToEnd() | ConvertFrom-Json
-    $eventName = $eventData.hook_event_name
+    $eventName = if ($HookEvent) { $HookEvent } else { $eventData.hook_event_name }
     if (-not $eventName) { $eventName = $eventData.hookEventName }
     $toolName = [string]$eventData.tool_name
     if (-not $toolName -and $eventData.toolCall) { $toolName = [string]$eventData.toolCall.name }
     $activity = $null
     $kind = switch ($eventName) {
         'Stop' {
-            if ($Agent -eq 'antigravity' -and $eventData.terminationReason -eq 'ERROR') { 'error' }
-            elseif ($Agent -eq 'antigravity' -and $eventData.terminationReason -eq 'USER_CANCELED') { 'stopped' }
+            if ($Agent -ne 'antigravity') { 'ready' }
+            elseif ($eventData.terminationReason -eq 'error' -or $eventData.error) { 'error' }
+            elseif ($eventData.terminationReason -eq 'USER_CANCELED') { 'stopped' }
+            # Background commands or tasks are still running.
+            elseif ($eventData.fullyIdle -eq $false) { $activity = 'working'; 'working' }
             else { 'ready' }
         }
         'PermissionRequest' {
@@ -33,8 +40,8 @@ try {
         'PreInvocation' { $activity = 'thinking'; 'working' }
         'PreToolUse' {
             $activity = switch -Regex ($toolName) {
-                '^(Edit|Write|apply_patch|edit|write|write_file|edit_file|replace_file_content|multi_replace_file_content)$' { 'editing'; break }
-                '^(Read|Glob|Grep|read_file|view_file|list_dir|grep_search|find_by_name|search|search_web|read)$' { 'reading'; break }
+                '^(Edit|Write|apply_patch|edit|write)$' { 'editing'; break }
+                '^(Read|Glob|Grep|read_file|list_dir|search|read)$' { 'reading'; break }
                 '^(Bash|PowerShell|exec_command|run_command|bash)$' { 'running'; break }
                 default { 'thinking' }
             }
@@ -43,8 +50,8 @@ try {
         'PostToolUse' {
             if ($Agent -eq 'antigravity' -and $toolName) {
                 $activity = switch -Regex ($toolName) {
-                    '^(write_file|edit_file|replace_file_content|multi_replace_file_content)$' { 'editing'; break }
-                    '^(read_file|view_file|list_dir|grep_search|find_by_name|search_web)$' { 'reading'; break }
+                    '^(write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)$' { 'editing'; break }
+                    '^(read_file|view_file|list_dir|grep_search|find_by_name|search_web|read_url_content)$' { 'reading'; break }
                     '^(run_command)$' { 'running'; break }
                     default { 'thinking' }
                 }
@@ -94,5 +101,7 @@ try {
     # Bloom closed or unavailable: the agent should continue normally.
 }
 # Codex & Antigravity hooks require valid JSON on stdout; {} makes no lifecycle decisions.
-[Console]::Out.Write('{}')
+# Antigravity's Stop expects a decision; anything but "continue" lets the agent stop.
+if ($Agent -eq 'antigravity' -and $HookEvent -eq 'Stop') { [Console]::Out.Write('{"decision":""}') }
+else { [Console]::Out.Write('{}') }
 exit 0

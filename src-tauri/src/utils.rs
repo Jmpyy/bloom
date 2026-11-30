@@ -797,7 +797,7 @@ pub fn is_window_fullscreen(hwnd: HWND) -> bool {
 pub fn apply_capture_exclusion(app: &tauri::AppHandle, exclude: bool) {
     use tauri::Manager;
     use windows::Win32::UI::WindowsAndMessaging::{
-        SetWindowDisplayAffinity, WINDOW_DISPLAY_AFFINITY, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+        SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WINDOW_DISPLAY_AFFINITY,
     };
 
     let affinity: WINDOW_DISPLAY_AFFINITY = if exclude {

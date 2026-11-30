@@ -486,19 +486,16 @@ fn clear_agent_verification(app: &tauri::AppHandle, state: &AgentBridge, agent: 
 // Antigravity hooks.json uses top-level named hook entries; keep Bloom isolated
 // under the `"bloom"` key so user-defined hooks remain untouched.
 fn antigravity_bloom_hook(command: &str) -> Value {
-    let handler = json!({"type": "command", "command": command, "timeout": 3});
+    // The payload does not name the event, so each hook passes its own.
+    let handler = |event: &str| json!({"type": "command", "command": format!("{command} -HookEvent {event}"), "timeout": 3});
     json!({
-        "PreInvocation": [handler.clone()],
-        "PostToolUse": [{"matcher": "*", "hooks": [handler.clone()]}],
-        "Stop": [handler]
+        "PreInvocation": [handler("PreInvocation")],
+        "PostToolUse": [{"matcher": "*", "hooks": [handler("PostToolUse")]}],
+        "Stop": [handler("Stop")]
     })
 }
 
-fn merge_antigravity_hooks(
-    config: &mut Value,
-    command: &str,
-    install: bool,
-) -> Result<(), String> {
+fn merge_antigravity_hooks(config: &mut Value, command: &str, install: bool) -> Result<(), String> {
     let root = config
         .as_object_mut()
         .ok_or("Agent configuration must be a JSON object")?;
@@ -771,9 +768,7 @@ pub fn agent_alerts_quiet() -> bool {
     // Do NOT suppress on QUNS_BUSY (2), which Windows reports falsely on multi-monitor / borderless setups.
     unsafe {
         SHQueryUserNotificationState().is_ok_and(|s| {
-            s == QUNS_RUNNING_D3D_FULL_SCREEN
-                || s == QUNS_PRESENTATION_MODE
-                || s == QUNS_QUIET_TIME
+            s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE || s == QUNS_QUIET_TIME
         })
     }
 }
@@ -1246,8 +1241,15 @@ mod tests {
         let original = config.clone();
         merge_hooks(&mut config, "bloom-agy", "antigravity", true).unwrap();
         let installed = config.clone();
-        assert_eq!(config.get("bloom"), Some(&antigravity_bloom_hook("bloom-agy")));
+        assert_eq!(
+            config.get("bloom"),
+            Some(&antigravity_bloom_hook("bloom-agy"))
+        );
         assert_eq!(config.get("my-linter"), original.get("my-linter"));
+        assert_eq!(
+            config["bloom"]["Stop"][0]["command"],
+            "bloom-agy -HookEvent Stop"
+        );
         merge_hooks(&mut config, "bloom-agy", "antigravity", true).unwrap();
         assert_eq!(config, installed);
         merge_hooks(&mut config, "bloom-agy", "antigravity", false).unwrap();
@@ -1396,28 +1398,42 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bloom-agy-hook-{id:?}"));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("agent-hook.ps1"), HOOK_SCRIPT).unwrap();
-        for (body, expected_kind, expected_activity) in [
+        // Payload shapes follow Antigravity's hook docs: no event name field.
+        for (event, extra, expected_kind, expected_activity) in [
             (
-                json!({"hookEventName": "PreInvocation", "conversationId": "conv-1", "cwd": "C:\\Dev\\projects\\bloom"}),
+                "PreInvocation",
+                json!({"invocationNum": 0}),
                 "working",
                 Some("thinking"),
             ),
             (
-                json!({"hookEventName": "PostToolUse", "conversationId": "conv-1", "cwd": "C:\\Dev\\projects\\bloom", "toolCall": {"name": "edit_file"}}),
+                "PostToolUse",
+                json!({"toolCall": {"name": "write_to_file"}}),
                 "working",
                 Some("editing"),
             ),
             (
-                json!({"hookEventName": "Stop", "conversationId": "conv-1", "cwd": "C:\\Dev\\projects\\bloom", "terminationReason": "NO_TOOL_CALL"}),
+                "Stop",
+                json!({"terminationReason": "model_stop", "fullyIdle": true}),
                 "ready",
                 None,
             ),
             (
-                json!({"hookEventName": "Stop", "conversationId": "conv-1", "cwd": "C:\\Dev\\projects\\bloom", "terminationReason": "ERROR"}),
+                "Stop",
+                json!({"terminationReason": "model_stop", "fullyIdle": false}),
+                "working",
+                Some("working"),
+            ),
+            (
+                "Stop",
+                json!({"terminationReason": "error", "fullyIdle": true}),
                 "error",
                 None,
             ),
         ] {
+            let mut body = extra;
+            body["conversationId"] = json!("conv-1");
+            body["workspacePaths"] = json!(["C:\\Dev\\projects\\bloom"]);
             let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
             std::fs::write(
                 dir.join("bridge.json"),
@@ -1429,7 +1445,9 @@ mod tests {
             .unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
-                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
                 let payload = read_request(&mut stream, "test-token").unwrap();
                 stream
                     .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -1446,7 +1464,7 @@ mod tests {
                     "-File",
                 ])
                 .arg(dir.join("agent-hook.ps1"))
-                .args(["-Agent", "antigravity"])
+                .args(["-Agent", "antigravity", "-HookEvent", event])
                 .creation_flags(0x08000000)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -1461,7 +1479,12 @@ mod tests {
                 .unwrap();
             let output = child.wait_with_output().unwrap();
             assert!(output.status.success());
-            assert_eq!(String::from_utf8_lossy(&output.stdout), "{}");
+            let reply = if event == "Stop" {
+                r#"{"decision":""}"#
+            } else {
+                "{}"
+            };
+            assert_eq!(String::from_utf8_lossy(&output.stdout), reply);
             let payload = server.join().unwrap();
             assert_eq!(payload.agent, "antigravity");
             assert_eq!(payload.session, "conv-1");

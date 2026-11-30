@@ -60,7 +60,7 @@ const sameSession = (a: AgentAlert, b: AgentAlert) =>
 	a.agent === b.agent && a.session === b.session;
 export const EMPTY_ALERTS: AlertState = { entries: [], active: null };
 const fresh = (entry: QueuedAlert, now: number) =>
-	now - entry.received < (entry.kind === "working" ? 600_000 : 600_000);
+	now - entry.received < (entry.kind === "working" ? 86_400_000 : 600_000);
 
 export function agentAlertReducer(state: AlertState, action: AlertAction): AlertState {
 	switch (action.type) {
