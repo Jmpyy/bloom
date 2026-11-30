@@ -759,9 +759,23 @@ pub fn test_agent_alert(
 
 #[tauri::command]
 pub fn agent_alerts_quiet() -> bool {
-    use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_ACCEPTS_NOTIFICATIONS};
-    // Includes presentation/fullscreen/quiet states exposed by Windows.
-    unsafe { SHQueryUserNotificationState().is_ok_and(|s| s != QUNS_ACCEPTS_NOTIFICATIONS) }
+    use std::sync::atomic::Ordering;
+    use windows::Win32::UI::Shell::{
+        SHQueryUserNotificationState, QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME,
+        QUNS_RUNNING_D3D_FULL_SCREEN,
+    };
+    if crate::state::CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed) {
+        return true;
+    }
+    // Suppress only for explicit D3D fullscreen games, presentation mode, or Focus Assist quiet hours.
+    // Do NOT suppress on QUNS_BUSY (2), which Windows reports falsely on multi-monitor / borderless setups.
+    unsafe {
+        SHQueryUserNotificationState().is_ok_and(|s| {
+            s == QUNS_RUNNING_D3D_FULL_SCREEN
+                || s == QUNS_PRESENTATION_MODE
+                || s == QUNS_QUIET_TIME
+        })
+    }
 }
 
 /// Minimal bounded HTTP/1 receiver: no chunking, persistence, CORS or browser origins.
