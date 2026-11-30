@@ -3423,6 +3423,13 @@ function App() {
 						e.stopPropagation();
 						if (!isOpen) openNotch(openingPanel());
 					}}
+					onContextMenu={(e) => {
+						if (agentAlert && !isOpen) {
+							e.preventDefault();
+							e.stopPropagation();
+							agentAlerts.dismiss();
+						}
+					}}
 					onHoverStart={() => {
 						releaseDeferredRef.current = false;
 						if (!agentAlert) setIsHovered(true);

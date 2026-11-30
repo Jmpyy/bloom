@@ -57,7 +57,8 @@ export function useAgentAlerts(mainWindow: boolean, blocked: boolean) {
 		};
 	}, [mainWindow, enabled, blocked, hasEntries, state.active]);
 	useEffect(() => {
-		if (!state.active || state.active.kind === "working" || blocked) return;
+		if (!state.active || blocked) return;
+		if (state.active.kind === "working" && state.active.session !== "bloom-preview") return;
 		const timer = setTimeout(
 			() => dispatch({ type: "finish" }),
 			state.active.kind === "attention" ? 8000 : 4000
