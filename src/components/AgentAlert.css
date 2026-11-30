@@ -10,12 +10,187 @@
 	pointer-events: auto;
 	padding: 0 16px;
 	color: var(--bloom-text, white);
+	border-radius: inherit;
+	overflow: hidden;
+}
+.agent-alert.has-mascot::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border-radius: inherit;
+	opacity: 0.42;
+	background: radial-gradient(
+		96px 40px at 26px 50%,
+		var(--agent-aura, rgba(140, 130, 255, 0.35)),
+		transparent 78%
+	);
+	transition: opacity 220ms ease;
+}
+.agent-alert.agent-tone-antigravity {
+	--agent-aura: rgba(124, 132, 255, 0.42);
+}
+.agent-alert.agent-tone-claude {
+	--agent-aura: rgba(217, 119, 87, 0.42);
+}
+.agent-alert.agent-tone-codex {
+	--agent-aura: rgba(52, 211, 153, 0.38);
+}
+.agent-alert.agent-tone-opencode {
+	--agent-aura: rgba(56, 189, 248, 0.38);
+}
+.agent-alert.kind-ready {
+	--agent-aura: rgba(74, 222, 128, 0.48);
+}
+.agent-alert.kind-attention {
+	--agent-aura: rgba(245, 158, 11, 0.48);
+}
+.agent-alert.kind-error {
+	--agent-aura: rgba(239, 100, 100, 0.48);
+}
+.agent-alert.kind-ready .agent-activity-status {
+	color: #86efac;
 }
 .agent-activity-label {
+	position: relative;
+	z-index: 1;
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
+}
+.agent-status-slot {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+}
+.agent-mascot-wrap {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	flex: none;
+}
+.agent-mascot {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 22px;
+	filter: drop-shadow(0 2px 6px var(--agent-aura, rgba(124, 132, 255, 0.38)));
+	transform-origin: center 75%;
+	transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.agent-mascot:hover {
+	transform: scale(1.16, 0.88) rotate(-4deg);
+}
+.agent-mascot svg {
+	display: block;
+	overflow: visible;
+}
+.agent-mascot .mascot-body {
+	transform-origin: 14px 19px;
+}
+.agent-mascot .mascot-eye-pupils {
+	transform-origin: 14px 13.4px;
+}
+.agent-mascot.mood-thinking .mascot-body {
+	animation: mascot-float 2.2s ease-in-out infinite;
+}
+.agent-mascot.mood-thinking .mascot-eye-pupils {
+	animation: mascot-think-eyes 3.8s ease-in-out infinite;
+}
+.agent-mascot.mood-reading .mascot-body {
+	animation: mascot-lean 1.8s ease-in-out infinite;
+}
+.agent-mascot.mood-reading .mascot-eye-pupils {
+	animation: mascot-read-eyes 1.6s ease-in-out infinite;
+}
+.agent-mascot.mood-editing .mascot-body {
+	animation: mascot-type 0.44s ease-in-out infinite;
+}
+.agent-mascot.mood-editing .mascot-eye-pupils {
+	animation: mascot-blink 3.4s ease-in-out infinite;
+}
+.agent-mascot.mood-running .mascot-body {
+	animation: mascot-run 0.52s ease-in-out infinite;
+}
+.agent-mascot.mood-ready .mascot-body {
+	animation: mascot-celebrate 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+.agent-mascot.mood-attention .mascot-body {
+	animation: mascot-wiggle 0.85s ease-in-out infinite;
+}
+.agent-mascot.mood-error .mascot-body {
+	animation: mascot-shake 0.55s ease-in-out 2;
+}
+.agent-mascot .mascot-sparkle {
+	transform-origin: 24px 5px;
+	animation: mascot-sparkle-pop 1.3s ease-in-out infinite;
+}
+.agent-mascot .mascot-bang {
+	transform-origin: 24.3px 4.8px;
+	animation: mascot-bang-pulse 0.85s ease-in-out infinite;
+}
+@keyframes mascot-float {
+	0%, 100% { transform: translateY(0px) scale(1, 1); }
+	50% { transform: translateY(-2.1px) scale(0.97, 1.04); }
+}
+@keyframes mascot-think-eyes {
+	0%, 40%, 100% { transform: translate(0px, 0px) scaleY(1); }
+	14%, 26% { transform: translate(1.1px, -1px) scaleY(1); }
+	44% { transform: translate(0px, 0px) scaleY(0.12); }
+	48% { transform: translate(0px, 0px) scaleY(1); }
+	64%, 78% { transform: translate(-1px, -0.9px) scaleY(1); }
+}
+@keyframes mascot-lean {
+	0%, 100% { transform: rotate(-2.5deg) translateY(0); }
+	50% { transform: rotate(2.5deg) translateY(-1px); }
+}
+@keyframes mascot-read-eyes {
+	0%, 12% { transform: translate(-1.35px, 0.4px); }
+	45%, 58% { transform: translate(1.35px, 0.4px); }
+	72% { transform: translate(-1.35px, -0.3px); }
+	92%, 100% { transform: translate(1.15px, -0.3px); }
+}
+@keyframes mascot-type {
+	0%, 100% { transform: translateY(0px) scale(1.05, 0.94); }
+	50% { transform: translateY(-1.8px) scale(0.96, 1.05); }
+}
+@keyframes mascot-blink {
+	0%, 88%, 100% { transform: scaleY(1); }
+	93% { transform: scaleY(0.12); }
+}
+@keyframes mascot-run {
+	0%, 100% { transform: translateY(0px) rotate(-3deg) scale(1.04, 0.95); }
+	50% { transform: translateY(-2.2px) rotate(3deg) scale(0.96, 1.06); }
+}
+@keyframes mascot-celebrate {
+	0%, 100% { transform: translateY(0px) scale(1.06, 0.92); }
+	35% { transform: translateY(-3.4px) scale(0.94, 1.09); }
+	65% { transform: translateY(0.4px) scale(1.05, 0.94); }
+}
+@keyframes mascot-wiggle {
+	0%, 100% { transform: rotate(0deg) translateY(0); }
+	20% { transform: rotate(-9deg) translateY(-1.5px); }
+	45% { transform: rotate(9deg) translateY(-1.5px); }
+	70% { transform: rotate(-6deg) translateY(-0.6px); }
+}
+@keyframes mascot-shake {
+	0%, 100% { transform: translateX(0); }
+	20% { transform: translateX(-2.2px) rotate(-4deg); }
+	40% { transform: translateX(2.2px) rotate(4deg); }
+	60% { transform: translateX(-1.6px) rotate(-2deg); }
+	80% { transform: translateX(1.4px) rotate(2deg); }
+}
+@keyframes mascot-sparkle-pop {
+	0%, 100% { opacity: 0.35; transform: scale(0.75) rotate(0deg); }
+	50% { opacity: 1; transform: scale(1.18) rotate(18deg); }
+}
+@keyframes mascot-bang-pulse {
+	0%, 100% { transform: scale(0.92); }
+	50% { transform: scale(1.18); }
 }
 .agent-logo-wrap {
 	display: grid;

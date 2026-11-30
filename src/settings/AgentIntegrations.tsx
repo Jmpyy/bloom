@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BellRing } from "lucide-react";
+import { BellRing, Sparkles } from "lucide-react";
 import { SettingRow } from "./SettingRow";
 import { AgentAlert, AgentLogo } from "../components/AgentAlert";
 import { AGENT_NAMES, type Agent, type AgentAlertKind } from "../agentAlerts";
+import { useSettingsSync } from "../hooks/useSettingsSync";
 import { t, useTranslation } from "../i18n";
 import "./IntegrationsTab.css";
 
@@ -31,6 +32,23 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 	const [previewActivity, setPreviewActivity] = useState("thinking");
 	const [previewStarted, setPreviewStarted] = useState(Date.now);
 	const [setupAgent, setSetupAgent] = useState<Agent | null>(null);
+	const [mascotEnabled, setMascotEnabled] = useState(
+		() => localStorage.getItem("bloom-agent-mascot-enabled") !== "false"
+	);
+	useSettingsSync({
+		"bloom-agent-mascot-enabled": { set: setMascotEnabled, defaultValue: true }
+	});
+	const toggleMascot = async () => {
+		const next = !mascotEnabled;
+		setMascotEnabled(next);
+		localStorage.setItem("bloom-agent-mascot-enabled", String(next));
+		try {
+			await invoke("save_setting", { key: "bloom-agent-mascot-enabled", value: String(next) });
+		} catch (e) {
+			setMascotEnabled(!next);
+			setError(String(e));
+		}
+	};
 	useEffect(() => {
 		let disposed = false;
 		const refresh = () =>
@@ -104,7 +122,6 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 					icon={BellRing}
 					label={t("agentIntegrations.title")}
 					desc={t("agentIntegrations.description")}
-					divider={false}
 				>
 					<label className="toggle-switch">
 						<input
@@ -116,11 +133,28 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 						<span className="slider" />
 					</label>
 				</SettingRow>
+				<SettingRow
+					icon={Sparkles}
+					label={t("agentIntegrations.mascotTitle")}
+					desc={t("agentIntegrations.mascotDescription")}
+					divider={false}
+				>
+					<label className="toggle-switch">
+						<input
+							aria-label={t("agentIntegrations.mascotToggleLabel")}
+							type="checkbox"
+							checked={mascotEnabled}
+							onChange={() => void toggleMascot()}
+						/>
+						<span className="slider" />
+					</label>
+				</SettingRow>
 			</div>
 			<div className="agent-preview" aria-label={t("agentIntegrations.previewLabel")}>
 				<div className="agent-preview-pill" style={{ width: `min(${previewWidth}px, 100%)` }}>
 					<AgentAlert
 						key={previewAgent}
+						mascotEnabled={mascotEnabled}
 						alert={{
 							agent: previewAgent,
 							session: "preview",
