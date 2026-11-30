@@ -791,6 +791,31 @@ pub fn is_window_fullscreen(hwnd: HWND) -> bool {
     }
 }
 
+/// Applies Win32 `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE` or `WDA_NONE`)
+/// to Bloom's overlay windows so OBS Display Capture / screen shares never show
+/// The Island, HUD overlays, or Dock when capture exclusion is enabled.
+pub fn apply_capture_exclusion(app: &tauri::AppHandle, exclude: bool) {
+    use tauri::Manager;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowDisplayAffinity, WINDOW_DISPLAY_AFFINITY, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    };
+
+    let affinity: WINDOW_DISPLAY_AFFINITY = if exclude {
+        WDA_EXCLUDEFROMCAPTURE
+    } else {
+        WDA_NONE
+    };
+    for label in ["main", "overlay", "dock"] {
+        if let Some(win) = app.get_webview_window(label) {
+            if let Ok(hwnd) = win.hwnd() {
+                unsafe {
+                    let _ = SetWindowDisplayAffinity(hwnd, affinity);
+                }
+            }
+        }
+    }
+}
+
 /// Resolves a bare executable name (e.g. `notepad.exe`, `msedge`, `wt.exe`) to a
 /// full path, using the same mechanisms Windows uses: the registry `App Paths`
 /// registration, then the standard executable search path, then a few well-known

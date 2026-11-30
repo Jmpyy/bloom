@@ -67,6 +67,10 @@ import {
 	Volume,
 	Volume1,
 	Volume2,
+	Mic,
+	MicOff,
+	Eye,
+	EyeOff,
 	SunDim,
 	SunMedium,
 	Sun
@@ -1144,6 +1148,19 @@ function App() {
 	const [settingsCornersEnabled, setSettingsCornersEnabled] = useState(
 		() => localStorage.getItem("bloom-corners-enabled") === "true"
 	);
+	const [desktopMode, setDesktopMode] = useState(
+		() => localStorage.getItem("bloom-desktop-mode") !== "false"
+	);
+	const [excludeFromCapture, setExcludeFromCapture] = useState(
+		() => localStorage.getItem("bloom-exclude-from-capture") !== "false"
+	);
+	const [micState, setMicState] = useState<{
+		available: boolean;
+		volume: number;
+		is_muted: boolean;
+		name: string;
+	}>({ available: false, volume: 1, is_muted: false, name: "" });
+	const previousMicVolume = useRef(0.85);
 	const [edgeShineEnabled, setEdgeShineEnabled] = useState(
 		() => localStorage.getItem("bloom-edge-shine-enabled") !== "false"
 	);
@@ -1204,6 +1221,8 @@ function App() {
 					getVal("bloom-media-compact-glow-enabled", "true") !== "false"
 				);
 				setSettingsCornersEnabled(getVal("bloom-corners-enabled", "false") === "true");
+				setDesktopMode(getVal("bloom-desktop-mode", "true") !== "false");
+				setExcludeFromCapture(getVal("bloom-exclude-from-capture", "true") !== "false");
 				setEdgeShineEnabled(getVal("bloom-edge-shine-enabled", "true") !== "false");
 				setTimeFormat24h(getVal("bloom-time-format-24h") === "true");
 
@@ -1317,6 +1336,14 @@ function App() {
 			"bloom-media-compact-glow-enabled": setSettingsCompactGlowEnabled,
 			"bloom-media-layout": setMediaLayout,
 			"bloom-corners-enabled": setSettingsCornersEnabled,
+			"bloom-desktop-mode": { set: setDesktopMode, defaultValue: true },
+			"bloom-exclude-from-capture": {
+				set: (value: unknown) => {
+					const enabled = value !== false && value !== "false";
+					setExcludeFromCapture(enabled);
+				},
+				defaultValue: true
+			},
 			"bloom-edge-shine-enabled": setEdgeShineEnabled,
 			"bloom-scale": setScale,
 			"bloom-low-battery-threshold": setLowBatteryThreshold,
@@ -2610,17 +2637,36 @@ function App() {
 		return () => clearInterval(interval);
 	}, []);
 
-	// Refresh Wi-Fi status while the command center is open so changes made
+	const refreshMicState = useCallback(async () => {
+		try {
+			const state = await invoke<{
+				available: boolean;
+				volume: number;
+				is_muted: boolean;
+				name: string;
+			}>("get_mic_state");
+			setMicState(state);
+			if (state.volume > 0 && !state.is_muted) previousMicVolume.current = state.volume;
+		} catch {}
+	}, []);
+
+	// Refresh Wi-Fi or Microphone status while the command center is open so changes made
 	// outside Bloom (keyboard toggle, Windows quick settings) show up.
 	useEffect(() => {
 		if (bloomMode !== "command-center") return;
+		if (desktopMode) {
+			void refreshMicState();
+			const interval = setInterval(() => void refreshMicState(), 3000);
+			return () => clearInterval(interval);
+		}
 		void refreshWifiStatus();
 		const interval = setInterval(() => void refreshWifiStatus(), 5000);
 		return () => clearInterval(interval);
-	}, [bloomMode, refreshWifiStatus]);
+	}, [bloomMode, desktopMode, refreshWifiStatus, refreshMicState]);
 
-	// Poll system metrics for status widgets
+	// Poll system metrics for status widgets (paused while hidden in fullscreen games)
 	useEffect(() => {
+		if (!isVisible) return;
 		const fetchMetrics = () => {
 			invoke<number>("get_cpu_usage")
 				.then(setCpuUsage)
@@ -2641,7 +2687,7 @@ function App() {
 		fetchMetrics();
 		const interval = setInterval(fetchMetrics, 3000);
 		return () => clearInterval(interval);
-	}, []);
+	}, [isVisible]);
 
 	// Listen for brightness changes
 	useEffect(() => {
@@ -2780,6 +2826,64 @@ function App() {
 			displayVolume > 0 ? 0 : isMuted && volume > 0 ? volume : previousVolume.current
 		);
 	};
+
+	const sendMicVolume = useTrailingThrottle((newVol: number) => {
+		invoke("set_mic_volume", { volume: newVol }).catch(() => {});
+	}, 50);
+
+	const displayMicVolume = micState.is_muted ? 0 : micState.volume;
+
+	const handleMicVolumeChange = useCallback(
+		(newVol: number) => {
+			if (micState.volume > 0 && !micState.is_muted) previousMicVolume.current = micState.volume;
+			setMicState((prev) => ({ ...prev, volume: newVol, is_muted: newVol === 0 }));
+			sendMicVolume(newVol);
+		},
+		[sendMicVolume, micState.volume, micState.is_muted]
+	);
+
+	const toggleMicMute = useCallback(async () => {
+		if (!micState.available) {
+			void invoke("open_sound_settings").catch(() => {});
+			return;
+		}
+		const nextMuted = !micState.is_muted;
+		setMicState((prev) => ({ ...prev, is_muted: nextMuted }));
+		try {
+			await invoke("set_mic_mute", { muted: nextMuted });
+		} catch (e) {
+			setMicState((prev) => ({ ...prev, is_muted: !nextMuted }));
+			console.error("Failed to toggle mic mute:", e);
+		}
+	}, [micState.available, micState.is_muted]);
+
+	const toggleMicLevel = () => {
+		if (!micState.available) return;
+		if (displayMicVolume > 0) {
+			void toggleMicMute();
+		} else {
+			handleMicVolumeChange(micState.volume > 0 ? micState.volume : previousMicVolume.current);
+		}
+	};
+
+	const toggleExcludeFromCapture = useCallback(async () => {
+		const next = !excludeFromCapture;
+		setExcludeFromCapture(next);
+		localStorage.setItem("bloom-exclude-from-capture", String(next));
+		try {
+			await invoke("save_setting", { key: "bloom-exclude-from-capture", value: String(next) });
+			await invoke("set_exclude_from_capture", { exclude: next });
+		} catch (e) {
+			setExcludeFromCapture(!next);
+			console.error("Failed to toggle OBS capture exclusion:", e);
+		}
+	}, [excludeFromCapture]);
+
+	const openSoundSettings = useCallback((e: React.MouseEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+		void invoke("open_sound_settings").catch(console.error);
+	}, []);
 
 	// WiFi toggle
 	const toggleWifi = useCallback(async () => {
@@ -4003,137 +4107,278 @@ function App() {
 										>
 											{/* Pills Grid */}
 											<div className="cc-pills-grid">
-												{/* Wi-Fi Pill */}
-												<div
-													className={`cc-pill-tile ${wifiEnabled ? "active" : ""}`}
-													onClick={(e) => {
-														e.stopPropagation();
-														toggleWifi();
-													}}
-													onContextMenu={handleWifiRightClick}
-													title={t("ui.app.leftClickToToggleRightClickForNetworks")}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<WifiIcon enabled={wifiEnabled} connected={wifiConnected} />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">Wi-Fi</span>
-														<span className="cc-pill-status">
-															{wifiStatus === null
-																? "…"
-																: !wifiEnabled
-																	? t("notch.commandCenter.off")
-																	: wifiConnected
-																		? (wifiStatus?.ssid ?? t("notch.commandCenter.connected"))
-																		: t("notch.commandCenter.notConnected")}
-														</span>
-													</div>
-													<button
-														className="cc-pill-more"
-														aria-label={t("ui.app.wiFiNetworks")}
-														title={t("ui.app.wiFiNetworks")}
-														onClick={(e) => {
-															e.stopPropagation();
-															setBloomMode("wifi");
-														}}
-													>
-														<ChevronRight />
-													</button>
-												</div>
+												{desktopMode ? (
+													<>
+														{/* Microphone Mute Pill */}
+														<div
+															className={`cc-pill-tile ${micState.available && !micState.is_muted ? "active" : ""}`}
+															onClick={(e) => {
+																e.stopPropagation();
+																void toggleMicMute();
+															}}
+															onContextMenu={openSoundSettings}
+															title={t("notch.commandCenter.micHint")}
+														>
+															<div className="cc-pill-icon-wrapper">
+																{micState.available && !micState.is_muted ? (
+																	<Mic size={16} strokeWidth={2.2} />
+																) : (
+																	<MicOff size={16} strokeWidth={2.2} />
+																)}
+															</div>
+															<div className="cc-pill-info">
+																<span className="cc-pill-title">
+																	{t("notch.commandCenter.microphone")}
+																</span>
+																<span className="cc-pill-status">
+																	{!micState.available
+																		? t("notch.commandCenter.micUnavailable")
+																		: micState.is_muted
+																			? t("notch.commandCenter.muted")
+																			: `${t("notch.commandCenter.live")} · ${Math.round(micState.volume * 100)}%`}
+																</span>
+															</div>
+														</div>
 
-												{/* Dock Mode Pill */}
-												<div
-													className={`cc-pill-tile ${dockMode === "fixed" ? "active" : ""}`}
-													onClick={toggleDockModeSetting}
-													title={t("notch.commandCenter.cycleDockMode", {
-														fixed: t("common.behavior.fixed"),
-														smart: t("common.behavior.smart"),
-														peek: t("common.behavior.peek")
-													})}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<DockIcon />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">
-															{t("notch.commandCenter.dockMode")}
-														</span>
-														<span className="cc-pill-status">
-															{dockMode === "fixed"
-																? t("common.behavior.fixed")
-																: dockMode === "smart"
-																	? t("common.behavior.smart")
-																	: t("common.behavior.peek")}
-														</span>
-													</div>
-												</div>
+														{/* OBS Privacy Pill */}
+														<div
+															className={`cc-pill-tile ${excludeFromCapture ? "active" : ""}`}
+															onClick={(e) => {
+																e.stopPropagation();
+																void toggleExcludeFromCapture();
+															}}
+															title={t("notch.commandCenter.obsHint")}
+														>
+															<div className="cc-pill-icon-wrapper">
+																{excludeFromCapture ? (
+																	<EyeOff size={16} strokeWidth={2.2} />
+																) : (
+																	<Eye size={16} strokeWidth={2.2} />
+																)}
+															</div>
+															<div className="cc-pill-info">
+																<span className="cc-pill-title">
+																	{t("notch.commandCenter.obsPrivacy")}
+																</span>
+																<span className="cc-pill-status">
+																	{excludeFromCapture
+																		? t("notch.commandCenter.hiddenInObs")
+																		: t("notch.commandCenter.visibleInObs")}
+																</span>
+															</div>
+														</div>
 
-												{/* Bluetooth Pill */}
-												<div
-													className={`cc-pill-tile ${bluetoothEnabled ? "active" : ""}`}
-													onClick={(e) => {
-														e.stopPropagation();
-														toggleBluetooth();
-													}}
-													onContextMenu={handleBluetoothRightClick}
-													title={t("ui.app.leftClickToToggleRightClickForDevices")}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<BluetoothIcon />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">Bluetooth</span>
-														<span className="cc-pill-status">
-															{!bluetoothEnabled
-																? t("notch.commandCenter.off")
-																: btConnectedNames.length === 1
-																	? btConnectedNames[0]
-																	: btConnectedNames.length > 1
-																		? t("ui.app.value1Connected", {
-																				value1: btConnectedNames.length
-																			})
-																		: t("notch.commandCenter.on")}
-														</span>
-													</div>
-													<button
-														className="cc-pill-more"
-														aria-label={t("ui.app.bluetoothDevices")}
-														title={t("ui.app.bluetoothDevices")}
-														onClick={(e) => {
-															e.stopPropagation();
-															setBloomMode("bluetooth");
-														}}
-													>
-														<ChevronRight />
-													</button>
-												</div>
+														{/* Dock Mode (when Dock is on) or Sound Settings (when Dock is off) */}
+														{dockEnabled ? (
+															<div
+																className={`cc-pill-tile ${dockMode === "fixed" ? "active" : ""}`}
+																onClick={toggleDockModeSetting}
+																title={t("notch.commandCenter.cycleDockMode", {
+																	fixed: t("common.behavior.fixed"),
+																	smart: t("common.behavior.smart"),
+																	peek: t("common.behavior.peek")
+																})}
+															>
+																<div className="cc-pill-icon-wrapper">
+																	<DockIcon />
+																</div>
+																<div className="cc-pill-info">
+																	<span className="cc-pill-title">
+																		{t("notch.commandCenter.dockMode")}
+																	</span>
+																	<span className="cc-pill-status">
+																		{dockMode === "fixed"
+																			? t("common.behavior.fixed")
+																			: dockMode === "smart"
+																				? t("common.behavior.smart")
+																				: t("common.behavior.peek")}
+																	</span>
+																</div>
+															</div>
+														) : (
+															<div
+																className={`cc-pill-tile ${displayVolume > 0 ? "active" : ""}`}
+																onClick={openSoundSettings}
+																title={t("notch.commandCenter.openSoundSettings")}
+															>
+																<div className="cc-pill-icon-wrapper">
+																	<CommandVolumeIcon size={16} strokeWidth={2.2} />
+																</div>
+																<div className="cc-pill-info">
+																	<span className="cc-pill-title">
+																		{t("notch.commandCenter.soundSettings")}
+																	</span>
+																	<span className="cc-pill-status">
+																		{displayVolume === 0
+																			? t("notch.commandCenter.muted")
+																			: `${Math.round(displayVolume * 100)}%`}
+																	</span>
+																</div>
+															</div>
+														)}
 
-												{/* Notch Mode Pill */}
-												<div
-													className={`cc-pill-tile ${notchMode === "fixed" ? "active" : ""}`}
-													onClick={toggleNotchModeSetting}
-													title={t("notch.commandCenter.cycleNotchMode", {
-														fixed: t("common.behavior.fixed"),
-														smart: t("common.behavior.smart"),
-														peek: t("common.behavior.peek")
-													})}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<NotchIcon />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">
-															{t("notch.commandCenter.notchMode")}
-														</span>
-														<span className="cc-pill-status">
-															{notchMode === "fixed"
-																? t("common.behavior.fixed")
-																: notchMode === "smart"
-																	? t("common.behavior.smart")
-																	: t("common.behavior.peek")}
-														</span>
-													</div>
-												</div>
+														{/* Notch Mode Pill */}
+														<div
+															className={`cc-pill-tile ${notchMode === "fixed" ? "active" : ""}`}
+															onClick={toggleNotchModeSetting}
+															title={t("notch.commandCenter.cycleNotchMode", {
+																fixed: t("common.behavior.fixed"),
+																smart: t("common.behavior.smart"),
+																peek: t("common.behavior.peek")
+															})}
+														>
+															<div className="cc-pill-icon-wrapper">
+																<NotchIcon />
+															</div>
+															<div className="cc-pill-info">
+																<span className="cc-pill-title">
+																	{t("notch.commandCenter.notchMode")}
+																</span>
+																<span className="cc-pill-status">
+																	{notchMode === "fixed"
+																		? t("common.behavior.fixed")
+																		: notchMode === "smart"
+																			? t("common.behavior.smart")
+																			: t("common.behavior.peek")}
+																</span>
+															</div>
+														</div>
+													</>
+												) : (
+													<>
+														{/* Wi-Fi Pill */}
+														<div
+															className={`cc-pill-tile ${wifiEnabled ? "active" : ""}`}
+															onClick={(e) => {
+																e.stopPropagation();
+																toggleWifi();
+															}}
+															onContextMenu={handleWifiRightClick}
+															title={t("ui.app.leftClickToToggleRightClickForNetworks")}
+														>
+															<div className="cc-pill-icon-wrapper">
+																<WifiIcon enabled={wifiEnabled} connected={wifiConnected} />
+															</div>
+															<div className="cc-pill-info">
+																<span className="cc-pill-title">Wi-Fi</span>
+																<span className="cc-pill-status">
+																	{wifiStatus === null
+																		? "…"
+																		: !wifiEnabled
+																			? t("notch.commandCenter.off")
+																			: wifiConnected
+																				? (wifiStatus?.ssid ?? t("notch.commandCenter.connected"))
+																				: t("notch.commandCenter.notConnected")}
+																</span>
+															</div>
+															<button
+																className="cc-pill-more"
+																aria-label={t("ui.app.wiFiNetworks")}
+																title={t("ui.app.wiFiNetworks")}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	setBloomMode("wifi");
+																}}
+															>
+																<ChevronRight />
+															</button>
+														</div>
+
+														{/* Dock Mode Pill */}
+														<div
+															className={`cc-pill-tile ${dockMode === "fixed" ? "active" : ""}`}
+															onClick={toggleDockModeSetting}
+															title={t("notch.commandCenter.cycleDockMode", {
+																fixed: t("common.behavior.fixed"),
+																smart: t("common.behavior.smart"),
+																peek: t("common.behavior.peek")
+															})}
+														>
+															<div className="cc-pill-icon-wrapper">
+																<DockIcon />
+															</div>
+															<div className="cc-pill-info">
+																<span className="cc-pill-title">
+																	{t("notch.commandCenter.dockMode")}
+																</span>
+																<span className="cc-pill-status">
+																	{dockMode === "fixed"
+																		? t("common.behavior.fixed")
+																		: dockMode === "smart"
+																			? t("common.behavior.smart")
+																			: t("common.behavior.peek")}
+																</span>
+															</div>
+														</div>
+
+														{/* Bluetooth Pill */}
+														<div
+															className={`cc-pill-tile ${bluetoothEnabled ? "active" : ""}`}
+															onClick={(e) => {
+																e.stopPropagation();
+																toggleBluetooth();
+															}}
+															onContextMenu={handleBluetoothRightClick}
+															title={t("ui.app.leftClickToToggleRightClickForDevices")}
+														>
+															<div className="cc-pill-icon-wrapper">
+																<BluetoothIcon />
+															</div>
+															<div className="cc-pill-info">
+																<span className="cc-pill-title">Bluetooth</span>
+																<span className="cc-pill-status">
+																	{!bluetoothEnabled
+																		? t("notch.commandCenter.off")
+																		: btConnectedNames.length === 1
+																			? btConnectedNames[0]
+																			: btConnectedNames.length > 1
+																				? t("ui.app.value1Connected", {
+																						value1: btConnectedNames.length
+																					})
+																				: t("notch.commandCenter.on")}
+																</span>
+															</div>
+															<button
+																className="cc-pill-more"
+																aria-label={t("ui.app.bluetoothDevices")}
+																title={t("ui.app.bluetoothDevices")}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	setBloomMode("bluetooth");
+																}}
+															>
+																<ChevronRight />
+															</button>
+														</div>
+
+														{/* Notch Mode Pill */}
+														<div
+															className={`cc-pill-tile ${notchMode === "fixed" ? "active" : ""}`}
+															onClick={toggleNotchModeSetting}
+															title={t("notch.commandCenter.cycleNotchMode", {
+																fixed: t("common.behavior.fixed"),
+																smart: t("common.behavior.smart"),
+																peek: t("common.behavior.peek")
+															})}
+														>
+															<div className="cc-pill-icon-wrapper">
+																<NotchIcon />
+															</div>
+															<div className="cc-pill-info">
+																<span className="cc-pill-title">
+																	{t("notch.commandCenter.notchMode")}
+																</span>
+																<span className="cc-pill-status">
+																	{notchMode === "fixed"
+																		? t("common.behavior.fixed")
+																		: notchMode === "smart"
+																			? t("common.behavior.smart")
+																			: t("common.behavior.peek")}
+																</span>
+															</div>
+														</div>
+													</>
+												)}
 											</div>
 
 											{/* Circular Actions Row */}
@@ -4150,20 +4395,22 @@ function App() {
 												>
 													<MoonIcon />
 												</button>
-												<button
-													className={`cc-circular-btn ${batterySaverEnabled ? "active" : ""}`}
-													onClick={(e) => {
-														e.stopPropagation();
-														openBatterySaverSettings();
-													}}
-													title={t("notch.commandCenter.energySaver", {
-														state: batterySaverEnabled
-															? t("notch.commandCenter.on")
-															: t("notch.commandCenter.off")
-													})}
-												>
-													<BatterySaverIcon />
-												</button>
+												{!desktopMode && (
+													<button
+														className={`cc-circular-btn ${batterySaverEnabled ? "active" : ""}`}
+														onClick={(e) => {
+															e.stopPropagation();
+															openBatterySaverSettings();
+														}}
+														title={t("notch.commandCenter.energySaver", {
+															state: batterySaverEnabled
+																? t("notch.commandCenter.on")
+																: t("notch.commandCenter.off")
+														})}
+													>
+														<BatterySaverIcon />
+													</button>
+												)}
 												<button
 													className="cc-circular-btn"
 													onClick={(e) => {
@@ -4254,49 +4501,97 @@ function App() {
 													</span>
 												</div>
 
-												{/* Brightness Slider */}
-												<div className="cc-classic-slider-row">
-													<div className="cc-classic-slider-label">
-														<button
-															type="button"
-															className="cc-level-toggle"
-															onClick={toggleBrightnessLevel}
-															aria-label={
-																currentBrightness > 0
-																	? t("ui.app.minimizeBrightness")
-																	: t("ui.app.restoreBrightness")
-															}
-															aria-pressed={currentBrightness === 0}
-															title={
-																currentBrightness > 0
-																	? t("ui.app.minimizeBrightness")
-																	: t("ui.app.restoreBrightness")
-															}
-														>
-															<CommandBrightnessIcon />
-														</button>
-														<span>{t("notch.commandCenter.brightness")}</span>
+												{/* Mic Gain Slider (Desktop Mode) or Brightness Slider (Laptop Mode) */}
+												{desktopMode ? (
+													<div className="cc-classic-slider-row">
+														<div className="cc-classic-slider-label">
+															<button
+																type="button"
+																className="cc-level-toggle"
+																onClick={toggleMicLevel}
+																aria-label={
+																	displayMicVolume > 0
+																		? t("notch.commandCenter.muteMic")
+																		: t("notch.commandCenter.unmuteMic")
+																}
+																aria-pressed={displayMicVolume === 0}
+																title={
+																	displayMicVolume > 0
+																		? t("notch.commandCenter.muteMic")
+																		: t("notch.commandCenter.unmuteMic")
+																}
+															>
+																{displayMicVolume > 0 ? <Mic size={14} /> : <MicOff size={14} />}
+															</button>
+															<span>{t("notch.commandCenter.micVolume")}</span>
+														</div>
+														<div className="cc-classic-slider-track">
+															<input
+																type="range"
+																min="0"
+																max="1"
+																step="0.01"
+																disabled={!micState.available}
+																aria-label={t("notch.commandCenter.micVolume")}
+																value={displayMicVolume}
+																onChange={(e) => handleMicVolumeChange(parseFloat(e.target.value))}
+																onPointerDown={(e) => e.stopPropagation()}
+																onClick={(e) => e.stopPropagation()}
+																className="cc-classic-input"
+															/>
+															<div
+																className="cc-classic-fill"
+																style={{ width: `${displayMicVolume * 100}%` }}
+															/>
+														</div>
+														<span className="cc-classic-percentage">
+															{micState.available ? `${Math.round(displayMicVolume * 100)}%` : "—"}
+														</span>
 													</div>
-													<div className="cc-classic-slider-track">
-														<input
-															type="range"
-															min="0"
-															max="100"
-															step="1"
-															aria-label={t("notch.commandCenter.brightness")}
-															value={currentBrightness}
-															onChange={(e) => handleBrightnessChange(parseInt(e.target.value))}
-															onPointerDown={(e) => e.stopPropagation()}
-															onClick={(e) => e.stopPropagation()}
-															className="cc-classic-input"
-														/>
-														<div
-															className="cc-classic-fill"
-															style={{ width: `${currentBrightness}%` }}
-														/>
+												) : (
+													<div className="cc-classic-slider-row">
+														<div className="cc-classic-slider-label">
+															<button
+																type="button"
+																className="cc-level-toggle"
+																onClick={toggleBrightnessLevel}
+																aria-label={
+																	currentBrightness > 0
+																		? t("ui.app.minimizeBrightness")
+																		: t("ui.app.restoreBrightness")
+																}
+																aria-pressed={currentBrightness === 0}
+																title={
+																	currentBrightness > 0
+																		? t("ui.app.minimizeBrightness")
+																		: t("ui.app.restoreBrightness")
+																}
+															>
+																<CommandBrightnessIcon />
+															</button>
+															<span>{t("notch.commandCenter.brightness")}</span>
+														</div>
+														<div className="cc-classic-slider-track">
+															<input
+																type="range"
+																min="0"
+																max="100"
+																step="1"
+																aria-label={t("notch.commandCenter.brightness")}
+																value={currentBrightness}
+																onChange={(e) => handleBrightnessChange(parseInt(e.target.value))}
+																onPointerDown={(e) => e.stopPropagation()}
+																onClick={(e) => e.stopPropagation()}
+																className="cc-classic-input"
+															/>
+															<div
+																className="cc-classic-fill"
+																style={{ width: `${currentBrightness}%` }}
+															/>
+														</div>
+														<span className="cc-classic-percentage">{currentBrightness}%</span>
 													</div>
-													<span className="cc-classic-percentage">{currentBrightness}%</span>
-												</div>
+												)}
 											</div>
 										</motion.div>
 									)}

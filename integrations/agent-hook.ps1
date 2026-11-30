@@ -1,4 +1,4 @@
-param([ValidateSet('claude', 'codex')][string]$Agent)
+param([ValidateSet('claude', 'codex', 'antigravity')][string]$Agent)
 # Bloom-owned hook. Always advisory: no approval decisions and no agent output.
 $ErrorActionPreference = 'Stop'
 try {
@@ -8,9 +8,17 @@ try {
     try { $startedAt = [DateTimeOffset]::new((Get-Process -Id $PID).StartTime).ToUnixTimeMilliseconds() } catch {}
     [System.Net.ServicePointManager]::Expect100Continue = $false
     $eventData = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    $eventName = $eventData.hook_event_name
+    if (-not $eventName) { $eventName = $eventData.hookEventName }
+    $toolName = [string]$eventData.tool_name
+    if (-not $toolName -and $eventData.toolCall) { $toolName = [string]$eventData.toolCall.name }
     $activity = $null
-    $kind = switch ($eventData.hook_event_name) {
-        'Stop' { 'ready' }
+    $kind = switch ($eventName) {
+        'Stop' {
+            if ($Agent -eq 'antigravity' -and $eventData.terminationReason -eq 'ERROR') { 'error' }
+            elseif ($Agent -eq 'antigravity' -and $eventData.terminationReason -eq 'USER_CANCELED') { 'stopped' }
+            else { 'ready' }
+        }
         'PermissionRequest' {
             # This fires before the approval decision, including automatic review.
             # Keep the label neutral: this hook does not identify who reviews the request
@@ -22,16 +30,29 @@ try {
         }
         'StopFailure' { 'error' }
         'UserPromptSubmit' { $activity = 'thinking'; 'working' }
+        'PreInvocation' { $activity = 'thinking'; 'working' }
         'PreToolUse' {
-            $activity = switch -Regex ([string]$eventData.tool_name) {
-                '^(Edit|Write|apply_patch|edit|write)$' { 'editing'; break }
-                '^(Read|Glob|Grep|read_file|list_dir|search|read)$' { 'reading'; break }
-                '^(Bash|PowerShell|exec_command|bash)$' { 'running'; break }
+            $activity = switch -Regex ($toolName) {
+                '^(Edit|Write|apply_patch|edit|write|write_file|edit_file|replace_file_content|multi_replace_file_content)$' { 'editing'; break }
+                '^(Read|Glob|Grep|read_file|view_file|list_dir|grep_search|find_by_name|search|search_web|read)$' { 'reading'; break }
+                '^(Bash|PowerShell|exec_command|run_command|bash)$' { 'running'; break }
                 default { 'thinking' }
             }
             'working'
         }
-        'PostToolUse' { $activity = 'thinking'; 'working' }
+        'PostToolUse' {
+            if ($Agent -eq 'antigravity' -and $toolName) {
+                $activity = switch -Regex ($toolName) {
+                    '^(write_file|edit_file|replace_file_content|multi_replace_file_content)$' { 'editing'; break }
+                    '^(read_file|view_file|list_dir|grep_search|find_by_name|search_web)$' { 'reading'; break }
+                    '^(run_command)$' { 'running'; break }
+                    default { 'thinking' }
+                }
+            } else {
+                $activity = 'thinking'
+            }
+            'working'
+        }
         'PostToolUseFailure' {
             if ($eventData.is_interrupt) { 'stopped' } else { $activity = 'thinking'; 'working' }
         }
@@ -40,9 +61,14 @@ try {
     }
     if ($kind) {
         $bridge = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'bridge.json') -Raw | ConvertFrom-Json
-        $project = Split-Path -Leaf ($eventData.cwd -replace '[\\/]+$', '')
+        $cwd = $eventData.cwd
+        if (-not $cwd -and $eventData.workspacePaths -and $eventData.workspacePaths.Count -gt 0) {
+            $cwd = $eventData.workspacePaths[0]
+        }
+        $project = if ($cwd) { Split-Path -Leaf ([string]$cwd -replace '[\\/]+$', '') } else { 'Agent session' }
         $session = $eventData.session_id
         if (-not $session) { $session = $eventData.thread_id }
+        if (-not $session) { $session = $eventData.conversationId }
         if ($session) {
             $payload = @{ agent = $Agent; session = [string]$session; project = [string]$project; kind = $kind }
             if ($activity) { $payload.activity = $activity }
@@ -67,6 +93,6 @@ try {
 } catch {
     # Bloom closed or unavailable: the agent should continue normally.
 }
-# Codex Stop requires valid JSON on stdout; {} makes no lifecycle decisions.
+# Codex & Antigravity hooks require valid JSON on stdout; {} makes no lifecycle decisions.
 [Console]::Out.Write('{}')
 exit 0

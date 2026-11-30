@@ -108,6 +108,12 @@ export function useSettings() {
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
 	);
+	const [desktopMode, setDesktopMode] = useState(
+		() => localStorage.getItem("bloom-desktop-mode") !== "false"
+	);
+	const [excludeFromCapture, setExcludeFromCapture] = useState(
+		() => localStorage.getItem("bloom-exclude-from-capture") !== "false"
+	);
 	const [tempUnitFahrenheit, setTempUnitFahrenheit] = useState(false);
 	const [cityName, setCityName] = useState("");
 	const [citySearchResults, setCitySearchResults] = useState<
@@ -257,6 +263,8 @@ export function useSettings() {
 			apply(getVal("bloom-corners-enabled"), setCornersEnabled, readBool);
 			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled") !== "false");
 			apply(getVal("bloom-time-format-24h"), setTimeFormat24h, readBool);
+			setDesktopMode(getVal("bloom-desktop-mode") !== "false");
+			setExcludeFromCapture(getVal("bloom-exclude-from-capture") !== "false");
 			apply(getVal("bloom-show-update-indicator"), setShowUpdateIndicator, readBool);
 			apply(getVal("bloom-auto-update"), setAutoUpdate, readBool);
 			apply(getVal("bloom-volume-edge-enabled"), setVolumeEdgeEnabled, readBool);
@@ -446,6 +454,8 @@ export function useSettings() {
 		"bloom-edge-shine-enabled": setEdgeShineEnabled,
 		"bloom-show-update-indicator": setShowUpdateIndicator,
 		"bloom-time-format-24h": setTimeFormat24h,
+		"bloom-desktop-mode": { set: setDesktopMode, defaultValue: true },
+		"bloom-exclude-from-capture": { set: setExcludeFromCapture, defaultValue: true },
 		"bloom-low-battery-threshold": setLowBatteryThreshold,
 		"bloom-scale": setScale,
 		"bloom-temp-unit": (v) => setTempUnitFahrenheit(v === "fahrenheit"),
@@ -726,6 +736,19 @@ export function useSettings() {
 		const next = !timeFormat24h;
 		setTimeFormat24h(next);
 		saveSetting("bloom-time-format-24h", String(next));
+	};
+
+	const toggleDesktopMode = () => {
+		const next = !desktopMode;
+		setDesktopMode(next);
+		saveSetting("bloom-desktop-mode", String(next));
+	};
+
+	const toggleExcludeFromCapture = () => {
+		const next = !excludeFromCapture;
+		setExcludeFromCapture(next);
+		saveSetting("bloom-exclude-from-capture", String(next));
+		invoke("set_exclude_from_capture", { exclude: next }).catch(console.error);
 	};
 
 	const toggleTempUnit = () => {
@@ -1184,7 +1207,11 @@ export function useSettings() {
 		handleExportSettings,
 		handleImportSettings,
 
-		// Utilities
+		// General / Utilities
+		desktopMode,
+		toggleDesktopMode,
+		excludeFromCapture,
+		toggleExcludeFromCapture,
 		restartBloom: () => invoke("restart_bloom"),
 		resetToDefaults,
 		quitBloom: () => invoke("quit_bloom")

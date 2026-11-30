@@ -14,6 +14,7 @@ import "./AgentAlert.css";
 // come from page input such as the Settings preview picker.
 const AGENT_LOGOS: Record<Agent, { dark: string; light?: string }> = {
 	claude: { dark: "/agents/claude.svg" },
+	antigravity: { dark: "/agents/antigravity.svg" },
 	codex: { dark: "/agents/codex.svg", light: "/agents/codex-light.svg" },
 	opencode: { dark: "/agents/opencode.svg", light: "/agents/opencode-light.svg" }
 };

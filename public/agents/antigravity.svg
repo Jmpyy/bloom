@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 125 125">
+  <defs>
+    <linearGradient id="agy-grad" x1="12%" y1="12%" x2="88%" y2="88%">
+      <stop offset="0%" stop-color="#4E8CFF"/>
+      <stop offset="52%" stop-color="#9B72CB"/>
+      <stop offset="100%" stop-color="#D96570"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#agy-grad)" d="M62.5 4C66.2 38.4 86.6 58.8 121 62.5C86.6 66.2 66.2 86.6 62.5 121C58.8 86.6 38.4 66.2 4 62.5C38.4 58.8 58.8 38.4 62.5 4Z"/>
+</svg>

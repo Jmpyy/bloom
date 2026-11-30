@@ -185,6 +185,10 @@ fn main() {
             restart_bloom,
             get_volume,
             get_volume_state,
+            get_mic_state,
+            set_mic_mute,
+            set_mic_volume,
+            set_exclude_from_capture,
             get_brightness,
             set_volume,
             get_audio_sessions,
@@ -376,6 +380,13 @@ fn main() {
                     }
                 });
             }
+
+            // Apply OBS / screen capture exclusion on startup (default ON).
+            let exclude_capture =
+                crate::utils::get_setting_str(app.handle(), "bloom-exclude-from-capture")
+                    .as_deref()
+                    != Some("false");
+            crate::utils::apply_capture_exclusion(app.handle(), exclude_capture);
 
             watch_webview_processes(app.handle());
             setup_mouse_hook(app.handle().clone());

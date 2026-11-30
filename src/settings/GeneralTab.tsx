@@ -4,6 +4,8 @@ import {
 	Power,
 	Download,
 	Clock,
+	Monitor,
+	EyeOff,
 	BatteryWarning,
 	RefreshCw,
 	RotateCcw,
@@ -19,6 +21,10 @@ interface GeneralTabProps {
 	toggleAutostart: () => void;
 	timeFormat24h: boolean;
 	toggleTimeFormat24h: () => void;
+	desktopMode: boolean;
+	toggleDesktopMode: () => void;
+	excludeFromCapture: boolean;
+	toggleExcludeFromCapture: () => void;
 	showUpdateIndicator: boolean;
 	toggleUpdateIndicator: () => void;
 	lowBatteryThreshold: number;
@@ -36,6 +42,10 @@ export function GeneralTab({
 	handleLanguageChange,
 	timeFormat24h,
 	toggleTimeFormat24h,
+	desktopMode,
+	toggleDesktopMode,
+	excludeFromCapture,
+	toggleExcludeFromCapture,
 	showUpdateIndicator,
 	toggleUpdateIndicator,
 	lowBatteryThreshold,
@@ -108,22 +118,51 @@ export function GeneralTab({
 				</SettingRow>
 
 				<SettingRow
-					previewId="low-battery-alert"
-					icon={BatteryWarning}
-					label={t("settings.general.lowBattery")}
-					desc={t("settings.general.lowBatteryDesc", { percent: lowBatteryThreshold })}
-					divider={false}
+					icon={Monitor}
+					label={t("settings.general.desktopMode")}
+					desc={t("settings.general.desktopModeDesc")}
 				>
-					<input
-						type="range"
-						min="5"
-						max="50"
-						step="5"
-						value={lowBatteryThreshold}
-						onChange={(e) => handleThresholdChange(parseInt(e.target.value))}
-						className="settings-slider"
-					/>
+					<label className="toggle-switch">
+						<input type="checkbox" checked={desktopMode} onChange={toggleDesktopMode} />
+						<span className="slider"></span>
+					</label>
 				</SettingRow>
+
+				<SettingRow
+					icon={EyeOff}
+					label={t("settings.general.excludeFromCapture")}
+					desc={t("settings.general.excludeFromCaptureDesc")}
+					divider={!desktopMode}
+				>
+					<label className="toggle-switch">
+						<input
+							type="checkbox"
+							checked={excludeFromCapture}
+							onChange={toggleExcludeFromCapture}
+						/>
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
+				{!desktopMode && (
+					<SettingRow
+						previewId="low-battery-alert"
+						icon={BatteryWarning}
+						label={t("settings.general.lowBattery")}
+						desc={t("settings.general.lowBatteryDesc", { percent: lowBatteryThreshold })}
+						divider={false}
+					>
+						<input
+							type="range"
+							min="5"
+							max="50"
+							step="5"
+							value={lowBatteryThreshold}
+							onChange={(e) => handleThresholdChange(parseInt(e.target.value))}
+							className="settings-slider"
+						/>
+					</SettingRow>
+				)}
 			</div>
 
 			<div className="setting-group-label">{t("settings.groups.app")}</div>

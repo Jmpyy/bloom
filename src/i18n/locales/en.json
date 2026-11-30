@@ -53,6 +53,10 @@
 			"updateIndicatorDesc": "Show green dot when update available",
 			"time24h": "24-Hour Time",
 			"time24hDesc": "Use 24-hour clock format",
+			"desktopMode": "Desktop PC Mode",
+			"desktopModeDesc": "Replace laptop controls (Wi-Fi, Bluetooth, Brightness, Battery) with Microphone and OBS controls",
+			"excludeFromCapture": "Hide from OBS / Screen Capture",
+			"excludeFromCaptureDesc": "Keep Bloom overlays invisible in OBS Display Capture and screen shares",
 			"lowBattery": "Low Battery Alert",
 			"lowBatteryDesc": "Trigger at {{percent}}%",
 			"reset": "Reset to Defaults",
@@ -270,7 +274,21 @@
 			"bloomSettings": "Bloom Settings",
 			"restartBloom": "Restart Bloom",
 			"volume": "Volume",
-			"brightness": "Brightness"
+			"brightness": "Brightness",
+			"microphone": "Microphone",
+			"micVolume": "Mic Gain",
+			"muted": "Muted",
+			"live": "Live",
+			"micUnavailable": "No mic detected",
+			"muteMic": "Mute microphone",
+			"unmuteMic": "Unmute microphone",
+			"micHint": "Left-click to mute/unmute, Right-click for Windows Sound settings",
+			"obsPrivacy": "OBS Privacy",
+			"hiddenInObs": "Hidden in OBS",
+			"visibleInObs": "Visible in OBS",
+			"obsHint": "Toggle hiding Bloom overlays from OBS Display Capture and screen shares",
+			"soundSettings": "Sound",
+			"openSoundSettings": "Open Windows Sound settings"
 		}
 	},
 	"weather": {

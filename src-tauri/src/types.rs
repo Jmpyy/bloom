@@ -77,6 +77,14 @@ pub struct VolumeChangeEvent {
 }
 
 #[derive(Clone, Serialize)]
+pub struct MicState {
+    pub available: bool,
+    pub volume: f32,
+    pub is_muted: bool,
+    pub name: String,
+}
+
+#[derive(Clone, Serialize)]
 pub struct WifiStatus {
     pub enabled: bool,
     pub connected: bool,

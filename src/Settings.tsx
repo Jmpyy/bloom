@@ -227,6 +227,10 @@ function SettingsApp() {
 							handleLanguageChange={settings.handleLanguageChange}
 							timeFormat24h={settings.timeFormat24h}
 							toggleTimeFormat24h={settings.toggleTimeFormat24h}
+							desktopMode={settings.desktopMode}
+							toggleDesktopMode={settings.toggleDesktopMode}
+							excludeFromCapture={settings.excludeFromCapture}
+							toggleExcludeFromCapture={settings.toggleExcludeFromCapture}
 							showUpdateIndicator={settings.showUpdateIndicator}
 							toggleUpdateIndicator={settings.toggleUpdateIndicator}
 							lowBatteryThreshold={settings.lowBatteryThreshold}

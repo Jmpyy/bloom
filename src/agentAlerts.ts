@@ -1,4 +1,4 @@
-export type Agent = "claude" | "codex" | "opencode";
+export type Agent = "claude" | "antigravity" | "codex" | "opencode";
 export type AgentAlertKind = "working" | "ready" | "attention" | "error" | "resolved" | "stopped";
 export type AgentActivity = "thinking" | "reading" | "editing" | "running" | "working" | "checking";
 export interface AgentAlert {
@@ -10,6 +10,7 @@ export interface AgentAlert {
 }
 export const AGENT_NAMES: Record<Agent, string> = {
 	claude: "Claude Code",
+	antigravity: "Antigravity",
 	codex: "Codex",
 	opencode: "OpenCode"
 };

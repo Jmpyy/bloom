@@ -10,7 +10,8 @@ use crate::services::{
 };
 use crate::state::*;
 use crate::types::{
-    AppInfo, AudioSessionInfo, BrightnessChangeEvent, IntRect, VolumeChangeEvent, WifiStatus,
+    AppInfo, AudioSessionInfo, BrightnessChangeEvent, IntRect, MicState, VolumeChangeEvent,
+    WifiStatus,
 };
 use crate::utils::*;
 use std::collections::HashMap;
@@ -3507,6 +3508,153 @@ pub async fn get_volume_state() -> Result<VolumeChangeEvent, String> {
             let is_muted = endpoint.GetMute().map(|m| m.as_bool()).unwrap_or(false);
             CURRENT_VOLUME.store((volume * 100.0) as u32, Ordering::Relaxed);
             Ok(VolumeChangeEvent { volume, is_muted })
+        })();
+        if com_initialized {
+            CoUninitialize();
+        }
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn set_exclude_from_capture(app: AppHandle, exclude: bool) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        crate::utils::apply_capture_exclusion(&app_clone, exclude);
+    });
+}
+
+#[tauri::command]
+pub async fn get_mic_state() -> Result<MicState, String> {
+    tauri::async_runtime::spawn_blocking(|| unsafe {
+        use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+        use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+        use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator};
+        use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+            COINIT_MULTITHREADED, STGM_READ,
+        };
+
+        let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let result = (|| -> Result<MicState, String> {
+            let enumerator: IMMDeviceEnumerator = CoCreateInstance(
+                &windows::Win32::Media::Audio::MMDeviceEnumerator,
+                None,
+                CLSCTX_ALL,
+            )
+            .map_err(|e| e.to_string())?;
+            let Ok(device) = enumerator.GetDefaultAudioEndpoint(eCapture, eConsole) else {
+                return Ok(MicState {
+                    available: false,
+                    volume: 0.0,
+                    is_muted: true,
+                    name: String::new(),
+                });
+            };
+            let mut name = String::from("Microphone");
+            if let Ok(store) = device.OpenPropertyStore(STGM_READ) {
+                if let Ok(prop) = store.GetValue(&PKEY_Device_FriendlyName) {
+                    if let Ok(pwstr) = PropVariantToStringAlloc(&prop) {
+                        if let Ok(s) = pwstr.to_string() {
+                            if !s.trim().is_empty() {
+                                name = s;
+                            }
+                        }
+                        CoTaskMemFree(Some(pwstr.0 as *const _));
+                    }
+                }
+            }
+            let endpoint: IAudioEndpointVolume = device
+                .Activate(CLSCTX_ALL, None)
+                .map_err(|e| e.to_string())?;
+            let volume = endpoint
+                .GetMasterVolumeLevelScalar()
+                .map_err(|e| e.to_string())?;
+            let is_muted = endpoint.GetMute().map(|m| m.as_bool()).unwrap_or(false);
+            Ok(MicState {
+                available: true,
+                volume,
+                is_muted,
+                name,
+            })
+        })();
+        if com_initialized {
+            CoUninitialize();
+        }
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_mic_mute(muted: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+        use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator};
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+        };
+
+        let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let result = (|| -> Result<(), String> {
+            let enumerator: IMMDeviceEnumerator = CoCreateInstance(
+                &windows::Win32::Media::Audio::MMDeviceEnumerator,
+                None,
+                CLSCTX_ALL,
+            )
+            .map_err(|e| e.to_string())?;
+            let device = enumerator
+                .GetDefaultAudioEndpoint(eCapture, eConsole)
+                .map_err(|e| e.to_string())?;
+            let endpoint: IAudioEndpointVolume = device
+                .Activate(CLSCTX_ALL, None)
+                .map_err(|e| e.to_string())?;
+            endpoint
+                .SetMute(muted, std::ptr::null())
+                .map_err(|e| e.to_string())
+        })();
+        if com_initialized {
+            CoUninitialize();
+        }
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_mic_volume(volume: f32) -> Result<(), String> {
+    let clamped = volume.clamp(0.0, 1.0);
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+        use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator};
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+        };
+
+        let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let result = (|| -> Result<(), String> {
+            let enumerator: IMMDeviceEnumerator = CoCreateInstance(
+                &windows::Win32::Media::Audio::MMDeviceEnumerator,
+                None,
+                CLSCTX_ALL,
+            )
+            .map_err(|e| e.to_string())?;
+            let device = enumerator
+                .GetDefaultAudioEndpoint(eCapture, eConsole)
+                .map_err(|e| e.to_string())?;
+            let endpoint: IAudioEndpointVolume = device
+                .Activate(CLSCTX_ALL, None)
+                .map_err(|e| e.to_string())?;
+            endpoint
+                .SetMasterVolumeLevelScalar(clamped, std::ptr::null())
+                .map_err(|e| e.to_string())?;
+            let _ = endpoint.SetMute(clamped <= 0.0, std::ptr::null());
+            Ok(())
         })();
         if com_initialized {
             CoUninitialize();

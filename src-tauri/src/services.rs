@@ -767,8 +767,10 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                             }
                         }
 
-                        // Skip all heavy processing if nothing is playing
-                        if !ANY_MEDIA_PLAYING.load(Ordering::Relaxed) {
+                        // Skip all heavy processing if nothing is playing or a fullscreen app/game is active
+                        if !ANY_MEDIA_PLAYING.load(Ordering::Relaxed)
+                            || CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed)
+                        {
                             // Still gotta clear the buffer to avoid lag when it starts
                             loop {
                                 let len = match capture_client.GetNextPacketSize() {
@@ -796,6 +798,9 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                                     return Err("Device invalidated".into());
                                 }
                                 let _ = capture_client.ReleaseBuffer(num_frames);
+                            }
+                            if CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed) {
+                                std::thread::sleep(std::time::Duration::from_millis(220));
                             }
                             continue;
                         }
