@@ -194,6 +194,12 @@
 		}
 	},
 	"dock": {
+		"tray": {
+			"title": "Background apps",
+			"empty": "No background apps",
+			"setting": "Background Apps and Notifications",
+			"settingDesc": "Show both at the end of the dock"
+		},
 		"menu": {
 			"openNewInstance": "Open New Instance",
 			"pin": "Pin to Dock",

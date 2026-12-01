@@ -37,5 +37,6 @@ $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Verb 
 if ($p.ExitCode -notin 0, 3010) { throw "msiexec falló con código $($p.ExitCode)" }
 
 Copy-Item $msi "$env:USERPROFILE\Downloads\bloom_3.10.2_custom_x64.msi" -Force
-Start-Process "$env:ProgramFiles\bloom\bloom.exe"
+# A través de Explorer, para que no herede permisos de administrador.
+Start-Process explorer.exe "`"$env:ProgramFiles\bloom\bloom.exe`""
 Write-Host "==> Listo! Bloom está abierto." -ForegroundColor Green

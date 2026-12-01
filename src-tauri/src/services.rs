@@ -1453,6 +1453,9 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
         };
         let mut last_visible = true;
         let mut last_dock_overlap: Option<bool> = None;
+        let mut behind_front = 0isize;
+        let mut behind_checked = Instant::now();
+        let mut behind_covers = false;
         let mut last_notch_overlap: Option<bool> = None;
         let mut last_dock_maximized: Option<bool> = None;
         let mut last_fg_maximized = false;
@@ -1744,6 +1747,22 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                     is_known_shell = false;
                 }
 
+                // A window behind the front one can cover the dock's place too.
+                if !should_overlap && !is_known_shell && !hwnd.is_invalid() && dock_enabled() {
+                    if let Some(span) = overlap_span {
+                        // Walking every window is the costly part of a tick, so do
+                        // it at once for a new front window, else twice a second.
+                        if behind_front != hwnd.0 as isize
+                            || behind_checked.elapsed() >= Duration::from_millis(500)
+                        {
+                            behind_front = hwnd.0 as isize;
+                            behind_checked = Instant::now();
+                            behind_covers = window_behind_reaches_dock(hwnd, span, cached_scale);
+                        }
+                        should_overlap = behind_covers;
+                    }
+                }
+
                 // Only report dock overlap when the dock window is actually visible.
                 // On autostart, the overlap thread starts before init_dock shows the window,
                 // and without this guard it emits dock-overlap:true which hides the dock
@@ -1837,6 +1856,77 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
 fn dock_span_px(dock: IntRect, scale: f64) -> (i32, i32) {
     let left = (dock.x as f64 * scale) as i32;
     (left, left + (dock.width as f64 * scale) as i32)
+}
+
+/// True if an application window below `front` in the z-order covers the dock's
+/// place, e.g. a maximized window behind a small one.
+unsafe fn window_behind_reaches_dock(front: HWND, span: (i32, i32), scale: f64) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Dwm::DWMWA_CLOAKED;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoA, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindow, GetWindowLongW, IsIconic, GWL_EXSTYLE, GWL_STYLE, GW_HWNDNEXT, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_THICKFRAME, WS_VISIBLE,
+    };
+    let own = std::process::id();
+    let mut hwnd = front;
+    for _ in 0..512 {
+        hwnd = GetWindow(hwnd, GW_HWNDNEXT).unwrap_or_default();
+        if hwnd.is_invalid() {
+            return false;
+        }
+        // Cheapest checks first: this walks every top-level window. Only resizable
+        // windows count, which leaves out the desktop and full-screen overlays.
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        if style & WS_VISIBLE.0 == 0 || style & WS_THICKFRAME.0 == 0 || IsIconic(hwnd).as_bool() {
+            continue;
+        }
+        let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        if ex_style & (WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0 {
+            continue;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == own {
+            continue;
+        }
+        let mut rect = RECT::default();
+        let mut monitor = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut rect as *mut _ as *mut _,
+            std::mem::size_of::<RECT>() as u32,
+        )
+        .is_err()
+            || !GetMonitorInfoA(
+                MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                &mut monitor,
+            )
+            .as_bool()
+            || !is_primary_monitor(monitor.dwFlags)
+        {
+            continue;
+        }
+        let trigger = monitor.rcMonitor.bottom - (56.0 * scale) as i32;
+        if !window_reaches_dock(span, (rect.left, rect.right, rect.bottom), trigger) {
+            continue;
+        }
+        // Hidden by the system: another virtual desktop, a suspended app.
+        let mut cloaked = 0u32;
+        let is_cloaked =
+            DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4).is_ok()
+                && cloaked != 0;
+        if !is_cloaked {
+            return true;
+        }
+    }
+    false
 }
 
 fn window_reaches_dock(span: (i32, i32), window: (i32, i32, i32), trigger_y: i32) -> bool {
@@ -3097,7 +3187,7 @@ fn update_dock_interaction(
 
     if edge_armed || in_dock_hover {
         is_hovered = true;
-        MH_DOCK_EXPIRY_MS.store(now + 500, Ordering::Relaxed);
+        MH_DOCK_EXPIRY_MS.store(now + 150, Ordering::Relaxed);
     }
 
     // Approaching along the bottom edge keeps the dock interactive while near
@@ -4762,6 +4852,27 @@ pub fn watch_webview_processes(app: &AppHandle) {
     for (_, window) in app.webview_windows() {
         watch_webview_process(app, &window);
     }
+}
+
+/// Asks WebView2 to keep the overlay's memory low. It is hidden nearly always and
+/// draws little, but must keep running to notice volume changes.
+pub fn limit_overlay_memory(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("overlay") else {
+        return;
+    };
+    let _ = window.with_webview(|webview| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        };
+        use windows::core::Interface;
+        let Ok(core) = webview.controller().CoreWebView2() else {
+            return;
+        };
+        // Missing on older runtimes, which simply keep their default.
+        if let Ok(core) = core.cast::<ICoreWebView2_19>() {
+            let _ = core.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+        }
+    });
 }
 
 pub fn watch_webview_process(app: &AppHandle, window: &tauri::WebviewWindow) {

@@ -23,6 +23,7 @@ import {
 	X
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
+import { DockTraySetting } from "./DockTraySetting";
 import {
 	KNOWN_FOLDER_OPTIONS,
 	driveLetter,
@@ -355,6 +356,7 @@ export function DockTab({
 						)}
 						</details>
 
+						<DockTraySetting />
 						<SettingRow
 							previewId="dock-extras"
 							icon={LayoutPanelLeft}

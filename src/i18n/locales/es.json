@@ -194,6 +194,12 @@
 		}
 	},
 	"dock": {
+		"tray": {
+			"title": "Apps en segundo plano",
+			"empty": "No hay apps en segundo plano",
+			"setting": "Apps en segundo plano y notificaciones",
+			"settingDesc": "Mostrar ambas al final del dock"
+		},
 		"menu": {
 			"openNewInstance": "Abrir nueva instancia",
 			"pin": "Fijar al Dock",

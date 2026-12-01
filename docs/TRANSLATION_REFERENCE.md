@@ -248,6 +248,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dialogs.exportTitle` | Export Bloom Settings |
 | `settings.dialogs.importTitle` | Import Bloom Settings |
 
+## Dock → Tray
+
+| Reference key | English text |
+| --- | --- |
+| `dock.tray.title` | Background apps |
+| `dock.tray.empty` | No background apps |
+| `dock.tray.setting` | Background Apps and Notifications |
+| `dock.tray.settingDesc` | Show both at the end of the dock |
+
 ## Dock → Menu
 
 | Reference key | English text |

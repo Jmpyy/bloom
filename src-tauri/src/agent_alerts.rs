@@ -565,8 +565,7 @@ pub async fn focus_agent_window(agent: String, session: String) -> bool {
     tauri::async_runtime::spawn_blocking(move || {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
-            BringWindowToTop, FlashWindow, GetForegroundWindow, IsIconic, SetForegroundWindow,
-            ShowWindow, SW_RESTORE,
+            FlashWindow, IsIconic, ShowWindow, SW_RESTORE,
         };
         let found = OWNERS.lock().ok().and_then(|owners| {
             let (alert, owner) = owners.as_ref()?.get(&format!("{agent}:{session}"))?;
@@ -608,12 +607,7 @@ pub async fn focus_agent_window(agent: String, session: String) -> bool {
             if IsIconic(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_RESTORE);
             }
-            let _ = SetForegroundWindow(hwnd);
-            if GetForegroundWindow() != hwnd {
-                let _ = BringWindowToTop(hwnd);
-                let _ = SetForegroundWindow(hwnd);
-            }
-            if GetForegroundWindow() == hwnd {
+            if crate::commands::bring_to_front(hwnd) {
                 return true;
             }
             let _ = FlashWindow(hwnd, true);

@@ -1,3 +1,4 @@
+import { Bell, ChevronUp } from "lucide-react";
 import { t, tCount, useTranslation, resolveLanguage, setLocale } from "./i18n";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, memo } from "react";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
@@ -236,10 +237,16 @@ const Dock = memo(function Dock() {
 	const isVisible = systemVisible || shellInteraction;
 	const [showAddPopup, setShowAddPopup] = useState(false);
 	const [nativeMenuOpen, setNativeMenuOpen] = useState(false);
+	const [trayApps, setTrayApps] = useState<TrayApp[]>([]);
+	const [trayEnabled, setTrayEnabled] = useState(
+		() => localStorage.getItem("bloom-dock-tray-enabled") !== "false"
+	);
 	const [contextMenu, setContextMenu] = useState<{
 		x: number;
 		y: number;
 		app: AppInfo | null;
+		/** The background apps, instead of a menu for an item. */
+		tray?: boolean;
 		extra?: DockExtra | null;
 		taskView?: boolean;
 	} | null>(null);
@@ -297,7 +304,7 @@ const Dock = memo(function Dock() {
 			setInteractionState("active");
 		} else if (interactionState !== "none") {
 			setInteractionState("grace");
-			const timer = setTimeout(() => setInteractionState("none"), 800);
+			const timer = setTimeout(() => setInteractionState("none"), 200);
 			return () => clearTimeout(timer);
 		}
 	}, [isAnyInteraction]);
@@ -522,6 +529,7 @@ const Dock = memo(function Dock() {
 
 	useSettingsSync({
 		"bloom-dock-mode": setDockMode,
+		"bloom-dock-tray-enabled": { set: setTrayEnabled, defaultValue: true },
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
 		"bloom-dock-icon-only": setDockIconOnly,
@@ -603,6 +611,8 @@ const Dock = memo(function Dock() {
 				)
 			);
 			observedTrayPathsRef.current = selected.observed;
+			setTrayApps((prev) => (JSON.stringify(prev) === JSON.stringify(tray) ? prev : tray));
+			tray.forEach((app) => fetchIcon(app.path, app.name));
 			const running = mergeTrayApps(windows, selected.visible);
 			setActiveApps((prev) => (sameRunningApps(prev, running) ? prev : running));
 
@@ -749,7 +759,15 @@ const Dock = memo(function Dock() {
 		}
 	};
 
+	// Bounces until the app's window appears, or for a moment if it has none.
+	const [launching, setLaunching] = useState<string | null>(null);
+	const launchTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const handleAppClick = async (app: AppInfo) => {
+		if (!app.is_running && app.path !== "start") {
+			setLaunching(itemKey(app));
+			clearTimeout(launchTimerRef.current);
+			launchTimerRef.current = setTimeout(() => setLaunching(null), 3000);
+		}
 		try {
 			if (app.path === "start") {
 				await invoke("open_app", { appName: "start" });
@@ -1399,6 +1417,32 @@ const Dock = memo(function Dock() {
 		);
 	};
 
+	const renderTool = (
+		id: string,
+		label: string,
+		icon: React.ReactNode,
+		onClick: (e: React.MouseEvent) => void
+	) => (
+		<div
+			className="dock-icon-wrapper"
+			role="button"
+			aria-label={label}
+			onMouseEnter={() => setHoveredApp(id)}
+			onMouseLeave={() => setHoveredApp(null)}
+			onContextMenu={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+			}}
+			onClick={(e) => {
+				e.stopPropagation();
+				onClick(e);
+			}}
+		>
+			{hoveredApp === id && !contextMenu && <div className="tooltip">{label}</div>}
+			<div className="dock-icon dock-tool">{icon}</div>
+		</div>
+	);
+
 	const renderExtra = (extra: DockExtra) => (
 		<motion.div
 			key={extra.id}
@@ -1654,7 +1698,7 @@ const Dock = memo(function Dock() {
 													<div className="tooltip">{app.name}</div>
 												)}
 												<motion.div
-													className="dock-icon"
+													className={`dock-icon ${launching === itemKey(app) && !app.is_running ? "launching" : ""}`}
 													variants={iconVariants}
 													animate={
 														pressedApp === itemKey(app)
@@ -1851,13 +1895,94 @@ const Dock = memo(function Dock() {
 										{dockExtras.map((extra) => renderExtra(extra))}
 									</>
 								)}
+
+								{trayEnabled && (
+									<>
+										<div
+											className="dock-app-divider"
+											role="separator"
+											aria-orientation="vertical"
+										/>
+										{renderTool("tray", t("dock.tray.title"), <ChevronUp />, (e) => {
+											if (contextMenu?.tray) closeMenu();
+											else
+												setContextMenu({
+													x: e.clientX - 105,
+													y: dockRef.current?.getBoundingClientRect().top ?? e.clientY,
+													app: null,
+													tray: true
+												});
+										})}
+										{renderTool(
+											"notifications",
+											t("notch.commandCenter.notificationCenter"),
+											<Bell />,
+											() => {
+												closeMenu();
+												invoke("open_notification_center").catch(showActionError);
+											}
+										)}
+									</>
+								)}
 							</motion.div>
 						)}
 					</AnimatePresence>
 				</motion.div>
 			</div>
 
-			{contextMenu && (
+			{contextMenu?.tray && (
+				<div
+					ref={menuRef}
+					className="context-menu tray-menu"
+					style={{
+						left: (menuPos?.left ?? contextMenu.x) / scale,
+						top: (menuPos?.top ?? contextMenu.y) / scale,
+						visibility: menuPos ? "visible" : "hidden",
+						zoom: scale
+					}}
+					onClick={(e) => e.stopPropagation()}
+				>
+					{trayApps.length === 0 ? (
+						<div className="tray-empty">{t("dock.tray.empty")}</div>
+					) : (
+						<div className="tray-grid">
+							{trayApps.flatMap((app) =>
+								app.tray_ids.map((id) => {
+									const icon =
+										iconsRef.current[`${app.path}:${app.name.toLowerCase()}`] ||
+										iconsRef.current[app.path];
+									return (
+										<button
+											key={id}
+											type="button"
+											className="tray-app"
+											title={app.name}
+											aria-label={app.name}
+											onClick={() => {
+												closeMenu();
+												invoke("activate_tray_icon", { trayId: id }).catch(showActionError);
+											}}
+											onContextMenu={(e) => {
+												e.preventDefault();
+												e.stopPropagation();
+												void openTrayMenu(id);
+											}}
+										>
+											{icon ? (
+												<img src={icon} alt="" draggable={false} />
+											) : (
+												<span className="fallback-icon">{app.name[0]}</span>
+											)}
+										</button>
+									);
+								})
+							)}
+						</div>
+					)}
+				</div>
+			)}
+
+			{contextMenu && !contextMenu.tray && (
 				<div
 					ref={menuRef}
 					className="context-menu"

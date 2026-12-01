@@ -13,6 +13,11 @@ activity animates even if Windows animation effects are off.
 `bloom-sounds-interface` (default `"true"`) select which play. The timer's chime keeps
 its own `bloom-timer-sound-enabled`.
 
+## Dock tray
+
+`bloom-dock-tray-enabled` (default `"true"`) shows background apps and the notification
+centre at the end of the dock.
+
 ## Greeting
 
 `bloom-greeting-enabled` (default `"true"`) greets in the island once per sign-in.

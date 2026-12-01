@@ -1081,6 +1081,39 @@ fn last_focused_window() -> Option<HWND> {
         .then_some(last)
 }
 
+/// Activates a window. Windows only lets the process that got the last input do
+/// this, but a click on the dock goes to WebView2's process, not Bloom's. An empty
+/// mouse event (no movement, no button) makes it Bloom's, as PowerToys does.
+pub(crate) unsafe fn bring_to_front(hwnd: HWND) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, GetForegroundWindow, SetForegroundWindow, SetWindowPos, HWND_NOTOPMOST,
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongW, GWL_EXSTYLE, WS_EX_TOPMOST};
+    if SetForegroundWindow(hwnd).as_bool() && GetForegroundWindow() == hwnd {
+        return true;
+    }
+    let input = INPUT {
+        r#type: INPUT_MOUSE,
+        ..Default::default()
+    };
+    SendInput(&[input], std::mem::size_of::<INPUT>() as i32);
+    let _ = SetForegroundWindow(hwnd);
+    if GetForegroundWindow() == hwnd {
+        return true;
+    }
+    let _ = BringWindowToTop(hwnd);
+    // At least uncover it: above the others, without staying on top.
+    if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+        let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+    }
+    let _ = SetForegroundWindow(hwnd);
+    GetForegroundWindow() == hwnd
+}
+
 #[tauri::command]
 pub async fn focus_window(app: AppHandle, hwnd: isize) -> bool {
     let dock = app
@@ -1089,9 +1122,8 @@ pub async fn focus_window(app: AppHandle, hwnd: isize) -> bool {
         .map(|dock| dock.0 as isize);
     tauri::async_runtime::spawn_blocking(move || unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{
-            BringWindowToTop, FlashWindow, GetAncestor, GetForegroundWindow, IsIconic, IsWindow,
-            IsWindowVisible, SetForegroundWindow, ShowWindow, GA_ROOTOWNER, SW_MINIMIZE,
-            SW_RESTORE, SW_SHOW,
+            FlashWindow, GetAncestor, GetForegroundWindow, IsIconic, IsWindow, IsWindowVisible,
+            ShowWindow, GA_ROOTOWNER, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
         };
         let hwnd = HWND(hwnd as *mut _);
         if !IsWindow(Some(hwnd)).as_bool() {
@@ -1126,17 +1158,10 @@ pub async fn focus_window(app: AppHandle, hwnd: isize) -> bool {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
 
-        if SetForegroundWindow(hwnd).as_bool() && GetForegroundWindow() == hwnd {
+        if bring_to_front(hwnd) {
             return true;
         }
-        // Foreground activation is restricted by Windows. Uncover the window,
-        // retry once, then request attention instead of silently claiming focus.
-        let _ = BringWindowToTop(hwnd);
-        if GetForegroundWindow() == hwnd
-            || (SetForegroundWindow(hwnd).as_bool() && GetForegroundWindow() == hwnd)
-        {
-            return true;
-        }
+        // Windows still refused: ask for attention instead of claiming focus.
         let _ = FlashWindow(hwnd, true);
         false
     })
@@ -1160,8 +1185,8 @@ pub async fn focus_app_windows(app: AppHandle, hwnds: Vec<isize>) {
         .map(|dock| dock.0 as isize);
     tauri::async_runtime::spawn_blocking(move || unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetAncestor, GetForegroundWindow, IsIconic, IsWindow, IsWindowVisible,
-            SetForegroundWindow, ShowWindow, GA_ROOTOWNER, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
+            GetAncestor, GetForegroundWindow, IsIconic, IsWindow, IsWindowVisible, ShowWindow,
+            GA_ROOTOWNER, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
         };
         let Some(&most_recent) = hwnds.first() else {
             return;
@@ -1199,7 +1224,7 @@ pub async fn focus_app_windows(app: AppHandle, hwnds: Vec<isize>) {
             bring_restore_position_on_screen(hwnd);
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
-        let _ = SetForegroundWindow(hwnd);
+        let _ = bring_to_front(hwnd);
     })
     .await
     .unwrap_or_default();

@@ -392,6 +392,7 @@ fn main() {
             crate::utils::apply_capture_exclusion(app.handle(), exclude_capture);
 
             watch_webview_processes(app.handle());
+            services::limit_overlay_memory(app.handle());
             setup_mouse_hook(app.handle().clone());
             setup_display_change_monitor(app.handle().clone());
             setup_window_change_hook(app.handle().clone());
