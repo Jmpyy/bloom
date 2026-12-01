@@ -1,1 +1,27 @@
-{}
+{
+	"agentIntegrations": {
+		"mascotTitle": "Compañero animado",
+		"companionDescription": "Un pequeño compañero que refleja lo que hace tu IA",
+		"mascotToggleLabel": "Compañero animado de la IA",
+		"alwaysAnimateTitle": "Animar siempre la actividad de la IA",
+		"alwaysAnimateDescription": "Reproduce las animaciones de la IA aunque los efectos de animación de Windows estén desactivados"
+	},
+	"agentActivity": {
+		"thinking": "Pensando",
+		"reading": "Leyendo",
+		"editing": "Editando",
+		"running": "Ejecutando",
+		"working": "Trabajando",
+		"ready": "Respuesta lista",
+		"attention": "Necesita tu atención",
+		"error": "Error de sesión",
+		"resolved": "Reanudado",
+		"stopped": "Detenido",
+		"sessions": "Sesiones de IA",
+		"idle": "En espera",
+		"noSessions": "No hay sesiones activas",
+		"windowNotFound": "No se pudo cambiar a esa ventana",
+		"moreSessions_one": "{{count}} sesión más. Mostrar todas.",
+		"moreSessions_other": "{{count}} sesiones más. Mostrar todas."
+	}
+}

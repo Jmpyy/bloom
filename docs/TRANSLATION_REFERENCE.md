@@ -893,7 +893,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentIntegrations.description` | A live activity while your agent works, with alerts when it needs you |
 | `agentIntegrations.toggleLabel` | Agent notch notifications |
 | `agentIntegrations.mascotTitle` | Animated Companion |
-| `agentIntegrations.mascotDescription` | Expressive Coucou-style mascot that reacts while your AI thinks, reads, edits, and finishes |
+| `agentIntegrations.companionDescription` | A small companion that reflects what your AI is doing |
 | `agentIntegrations.mascotToggleLabel` | Animated AI companion mascot |
 | `agentIntegrations.alwaysAnimateTitle` | Always Animate AI Activity |
 | `agentIntegrations.alwaysAnimateDescription` | Play AI animations even when Windows animation effects are off |
@@ -930,7 +930,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentIntegrations.verify` | Verify {{agent}} |
 | `agentIntegrations.restart` | Restart {{agent}} |
 | `agentIntegrations.configurationNote` | Connecting adds Bloom hooks or a plugin to your agent’s user configuration. Existing hooks are preserved. Restart the agent after connecting or disconnecting; Codex also requires hook review. Start a new prompt after setup. “Test notch” checks Bloom’s display only; “Connected” means Bloom has received an event from the agent. Local Windows sessions only. |
-| `agentIntegrations.activityNote` | The activity stays in the notch while your agent works. The logo and status sit on the left, with elapsed time on the right. Click to open your usual notch panel. Completion appears for four seconds. Prompts, responses and tool arguments are never forwarded. Attention alerts leave a badge until dismissed or work resumes. |
+| `agentIntegrations.activityOverview` | The activity stays in the notch while your agent works. The agent and its status sit on the left; other open agents and elapsed time on the right. Click it to see every session, then click one to go to its window. Longer tasks show their completion for longer. Prompts, responses and tool arguments are never forwarded. Attention alerts leave a badge until dismissed or work resumes. |
 
 ## Agent Activity
 
@@ -946,6 +946,12 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentActivity.error` | Session error |
 | `agentActivity.resolved` | Resumed |
 | `agentActivity.stopped` | Stopped |
+| `agentActivity.sessions` | AI sessions |
+| `agentActivity.idle` | Idle |
+| `agentActivity.noSessions` | No active sessions |
+| `agentActivity.windowNotFound` | Couldn’t switch to that window |
+| `agentActivity.moreSessions_one` | {{count}} more session. Show all. |
+| `agentActivity.moreSessions_other` | {{count}} more sessions. Show all. |
 | `agentActivity.description` | {{agent}} · {{project}}: {{status}} |
 | `agentActivity.attentionBadge_one` | {{count}} agent session needs your attention. Show alert. |
 | `agentActivity.attentionBadge_other` | {{count}} agent sessions need your attention. Show alert. |

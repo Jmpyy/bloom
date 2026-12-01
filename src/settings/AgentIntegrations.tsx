@@ -154,7 +154,7 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 				<SettingRow
 					icon={Sparkles}
 					label={t("agentIntegrations.mascotTitle")}
-					desc={t("agentIntegrations.mascotDescription")}
+					desc={t("agentIntegrations.companionDescription")}
 				>
 					<label className="toggle-switch">
 						<input
@@ -321,7 +321,7 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 				{t("agentIntegrations.configurationNote")}
 			</p>
 			<p className="agent-integration-note">
-				{t("agentIntegrations.activityNote")}
+				{t("agentIntegrations.activityOverview")}
 			</p>
 			{message && (
 				<p className="agent-integration-message" role="status">

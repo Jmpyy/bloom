@@ -3,12 +3,13 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-
 import {
 	agentActivityWidth,
 	AGENT_NAMES,
+	finishWeight,
 	formatAgentElapsed,
 	type Agent,
 	type AgentAlert as Alert
 } from "../agentAlerts";
 import { useSettingsSync } from "../hooks/useSettingsSync";
-import { t, useTranslation } from "../i18n";
+import { t, tCount, useTranslation } from "../i18n";
 import { AgentMascot, moodForAlert } from "./AgentMascot";
 import "./AgentAlert.css";
 
@@ -34,7 +35,7 @@ export function AgentLogo({ agent }: { agent: Agent }) {
 	);
 }
 
-function Elapsed({ started, ended }: { started: number; ended?: number }) {
+export function Elapsed({ started, ended }: { started: number; ended?: number }) {
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		if (ended !== undefined) return;
@@ -52,10 +53,15 @@ function Elapsed({ started, ended }: { started: number; ended?: number }) {
 export function AgentAlert({
 	alert,
 	onWidthChange,
+	others = [],
+	onShowAll,
 	mascotEnabled: mascotProp
 }: {
 	alert: Alert & { started?: number; received?: number };
 	onWidthChange?: (width: number) => void;
+	/** Sessions besides this one, and how to list them all. */
+	others?: Agent[];
+	onShowAll?: () => void;
 	mascotEnabled?: boolean;
 }) {
 	useTranslation();
@@ -79,18 +85,25 @@ export function AgentAlert({
 		if (!container || !onWidthChange) return;
 		// While labels cross-fade the outgoing one comes first; fit the new one.
 		const status = [...container.querySelectorAll<HTMLElement>(".agent-activity-status")].slice(-1)[0];
-		const elapsed = container.querySelector<HTMLElement>(".agent-elapsed");
+		const elapsed = container.querySelector<HTMLElement>(".agent-trailing");
+		const name = container.querySelector<HTMLElement>(".agent-name");
 		if (!status || !elapsed) return;
 		const measure = () =>
 			onWidthChange(
-				agentActivityWidth(status.scrollWidth + (useMascot ? 6 : 0), elapsed.offsetWidth)
+				agentActivityWidth(
+					status.scrollWidth +
+						(name ? name.offsetWidth + 8 : 0) +
+						(useMascot ? 6 : 0),
+					elapsed.offsetWidth
+				)
 			);
 		const observer = new ResizeObserver(measure);
 		observer.observe(status);
 		observer.observe(elapsed);
+		if (name) observer.observe(name);
 		measure();
 		return () => observer.disconnect();
-	}, [onWidthChange, alert.kind, alert.activity, useMascot]);
+	}, [onWidthChange, alert.kind, alert.activity, alert.agent, useMascot]);
 	const systemReducedMotion = useReducedMotion();
 	const reducedMotion = systemReducedMotion && !alwaysAnimate;
 	const [fallbackStart] = useState(Date.now);
@@ -108,18 +121,20 @@ export function AgentAlert({
 		<motion.div
 			ref={containerRef}
 			className={`agent-alert agent-tone-${alert.agent} kind-${alert.kind}${useMascot ? " has-mascot" : ""}${reducedMotion ? " reduce-motion" : ""}`}
+			data-finish={
+				alert.kind === "ready" ? finishWeight(alert.started, alert.received) : undefined
+			}
 			data-activity={working ? (alert.activity ?? "thinking") : undefined}
 			style={{ pointerEvents: isPresent ? "auto" : "none" }}
 			role="status"
 			aria-live="polite"
 			aria-label={description}
-			// Fade only: scaling this layer would pull the colour off the island's edges.
+			// Fade only, so the glow does not shrink away from its place.
 			initial={{ opacity: 0 }}
 			animate={{ opacity: 1 }}
 			exit={{ opacity: 0 }}
 			transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeOut" }}
 		>
-			{useMascot && <div className="agent-aura" aria-hidden="true" />}
 			<div className="agent-activity-label">
 				{useMascot ? (
 					<div className="agent-mascot-wrap">
@@ -130,6 +145,9 @@ export function AgentAlert({
 						<AgentLogo agent={alert.agent} />
 					</div>
 				)}
+				<span className="agent-name" aria-hidden="true">
+					{AGENT_NAMES[alert.agent]}
+				</span>
 				<div className="agent-status-slot">
 					<AnimatePresence mode="popLayout" initial={false}>
 						<motion.span
@@ -149,10 +167,28 @@ export function AgentAlert({
 					</AnimatePresence>
 				</div>
 			</div>
-			<Elapsed
-				started={alert.started ?? fallbackStart}
-				ended={working ? undefined : (alert.received ?? fallbackStart)}
-			/>
+			<div className="agent-trailing">
+				{others.length > 0 && onShowAll && (
+					<button
+						type="button"
+						className="agent-more"
+						aria-label={tCount("agentActivity.moreSessions", others.length)}
+						onClick={(event) => {
+							event.stopPropagation();
+							onShowAll();
+						}}
+					>
+						{[...new Set(others)].map((agent) => (
+							<AgentLogo key={agent} agent={agent} />
+						))}
+						{others.length > 1 && <span>+{others.length}</span>}
+					</button>
+				)}
+				<Elapsed
+					started={alert.started ?? fallbackStart}
+					ended={working ? undefined : (alert.received ?? fallbackStart)}
+				/>
+			</div>
 		</motion.div>
 	);
 }

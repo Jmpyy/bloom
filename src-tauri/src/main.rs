@@ -122,6 +122,8 @@ fn main() {
             agent_alerts::configure_agent_alert,
             agent_alerts::test_agent_alert,
             agent_alerts::agent_alerts_quiet,
+            agent_alerts::focus_agent_window,
+            agent_alerts::agent_sessions,
             hide_native_osd,
             open_settings_window,
             close_settings_window,

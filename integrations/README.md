@@ -53,13 +53,16 @@ Codex. Older hooks that send `checking` also display **Working**.
 The live activity is a single row at the normal 36px notch height. Its animated
 logo and status sit on the left; elapsed wall time sits on the right. There are
 no center dots, checkmark or close button on working/completion states. Status
-changes preserve elapsed time. Completion holds for four seconds before the notch
-returns to other content; the timer freezes at completion. New work resets it.
+changes preserve elapsed time. Completion holds for two, four or eight seconds (under 15
+seconds of work, normal, a minute or more) before the notch returns to other content; the timer freezes at completion. New work resets it.
 
 A `Stop` hook means the response is ready, not that every task or test succeeded.
 OpenCode permission/question replies resume work; Claude/Codex resume on subsequent
 tool execution, a submitted prompt or completion. Attention badges expire after ten minutes.
-Notification clicks do not approve actions or navigate terminal tabs.
+Clicking the activity lists every open session, idle ones included. Clicking a session
+brings the terminal or editor hosting the agent forward; in Windows Terminal it also selects
+the tab, when its title is unique and the terminal does not run as administrator
+(Windows keeps Bloom from controlling elevated windows). It never approves actions.
 
 Connect merges Claude/Codex JSON configuration, preserving other settings and hook
 handlers, and saves a `.json.bloom-backup` before the first change. Disconnect removes

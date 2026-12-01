@@ -28,6 +28,7 @@ import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
+import { AgentSessionsPanel, agentSessionsHeight } from "./components/AgentSessionsPanel";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -86,8 +87,8 @@ import {
  *   Dragging files onto the notch also opens the shelf. Wheel/swipe switches
  *   between tool panels, including when a live activity occupies the pill.
  */
-type NotchPanel = "calendar" | "command-center" | "devices";
-const NOTCH_PANELS: readonly NotchPanel[] = ["calendar", "command-center", "devices"];
+type NotchPanel = "calendar" | "command-center" | "devices" | "agents";
+const NOTCH_PANELS: readonly NotchPanel[] = ["calendar", "command-center", "devices", "agents"];
 const asNotchPanel = (value: unknown): NotchPanel | null =>
 	NOTCH_PANELS.includes(value as NotchPanel) ? (value as NotchPanel) : null;
 
@@ -457,6 +458,7 @@ type BloomMode =
 	| "wifi"
 	| "bluetooth"
 	| "devices"
+	| "agents"
 	| "device";
 
 // A device that just connected or disconnected, shown briefly in the pill.
@@ -1714,7 +1716,7 @@ function App() {
 		setIsNotchHovered(false);
 		if (isOpenRef.current) {
 			const panel = asNotchPanel(bloomModeRef.current);
-			if (panel && rememberPanelEnabledRef.current) rememberPanelRef.current(panel);
+			if (panel && panel !== "agents" && rememberPanelEnabledRef.current) rememberPanelRef.current(panel);
 			setIsOpen(false);
 		}
 		setBloomMode((prev) =>
@@ -1725,7 +1727,8 @@ function App() {
 			prev === "shelf" ||
 			prev === "wifi" ||
 			prev === "bluetooth" ||
-			prev === "devices"
+			prev === "devices" ||
+			prev === "agents"
 				? restingModeRef.current
 				: prev
 		);
@@ -1985,6 +1988,8 @@ function App() {
 
 	function panelEnabled(panel: NotchPanel) {
 		if (panel === "calendar") return settingsCalendarEnabled;
+		// Only there while an agent is open.
+		if (panel === "agents") return agentAlerts.sessions.length > 0;
 		if (panel === "command-center") return settingsControlsPanelEnabled;
 		return settingsDevicesPanelEnabled;
 	}
@@ -1992,7 +1997,8 @@ function App() {
 	// Settings keeps at least one panel on; if a hand-edited settings file turns
 	// them all off, Controls stays so the open notch is never empty.
 	function panelAvailable(panel: NotchPanel) {
-		if (!NOTCH_PANELS.some(panelEnabled)) return panel === "command-center";
+		if (!NOTCH_PANELS.some((p) => p !== "agents" && panelEnabled(p)))
+			return panel === "command-center" || (panel === "agents" && panelEnabled(panel));
 		return panelEnabled(panel);
 	}
 
@@ -2235,7 +2241,7 @@ function App() {
 	};
 
 	// Expands the notch into a panel, or into an activity's own view.
-	const openNotch = (view: NotchPanel | "music" | "shelf") => {
+	const openNotch = (view: NotchPanel | "music" | "shelf" | "agents") => {
 		if (bloomMode === "announcement") return;
 		// Clicking a live activity skips hover expansion, so enter the same
 		// interaction state as opening the ordinary notch.
@@ -3255,7 +3261,7 @@ function App() {
 		if (bloomMode === "shelf") return 380;
 		if (bloomMode === "command-center" && isOpen) return COMMAND_CENTER_WIDTH;
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return COMMAND_CENTER_WIDTH;
-		if (bloomMode === "devices") return 350;
+		if (bloomMode === "devices" || bloomMode === "agents") return 350;
 		if (showMusicOnStatusHover) {
 			return 170 + (settingsVisualizerEnabled ? 30 : 0);
 		}
@@ -3300,6 +3306,7 @@ function App() {
 		if (bloomMode === "devices") {
 			return devicesPanelHeight;
 		}
+		if (bloomMode === "agents") return agentSessionsHeight(agentAlerts.sessions.length);
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return 300;
 		if (bloomMode === "status") return 36;
 		if (isMusicMode && isOpen) {
@@ -3421,7 +3428,8 @@ function App() {
 					}}
 					onClick={(e) => {
 						e.stopPropagation();
-						if (!isOpen) openNotch(openingPanel());
+						if (isOpen) return;
+						openNotch(agentAlert ? "agents" : openingPanel());
 					}}
 					onContextMenu={(e) => {
 						if (agentAlert && !isOpen) {
@@ -4101,6 +4109,24 @@ function App() {
 									)}
 								</AnimatePresence>
 
+								{/* Agent sessions, opened from a live activity's "+N" */}
+								<AnimatePresence>
+									{bloomMode === "agents" && (
+										<motion.div
+											key="agents-view"
+											initial={{ opacity: 0 }}
+											animate={{ opacity: 1 }}
+											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
+											transition={{ type: "spring", stiffness: 400, damping: 30 }}
+										>
+											<AgentSessionsPanel
+												sessions={agentAlerts.sessions}
+												onFocus={agentAlerts.focus}
+											/>
+										</motion.div>
+									)}
+								</AnimatePresence>
+
 								{/* Command Center Panel */}
 								<AnimatePresence>
 									{bloomMode === "command-center" && (
@@ -4609,6 +4635,12 @@ function App() {
 										<AgentAlert
 											key={`${agentAlert.agent}:${agentAlert.session}`}
 											alert={agentAlert}
+											others={agentAlerts.sessions
+												.filter(
+													(s) => s.agent !== agentAlert.agent || s.session !== agentAlert.session
+												)
+												.map((s) => s.agent)}
+											onShowAll={() => openNotch("agents")}
 											onWidthChange={setAgentActivityFitWidth}
 										/>
 									)}

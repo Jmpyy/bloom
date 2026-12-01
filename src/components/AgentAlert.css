@@ -13,8 +13,8 @@
 	border-radius: inherit;
 	overflow: hidden;
 }
-/* The island pads its content by 12px; reach over that padding so the colour
-   fills the whole surface, and keep the content where it was. */
+/* The island pads its content by 12px; reach over that padding so the glow
+   is not clipped short of its edges, and keep the content where it was. */
 .bloom .agent-alert {
 	inset: 0 -12px;
 	padding: 0 28px;
@@ -27,45 +27,35 @@
 .agent-alert.has-mascot {
 	transition: --agent-aura 450ms ease;
 }
-/* Edge-to-edge tint with a slow light drifting across it. The light moves by
-   transform only, so it stays on the compositor. */
-.agent-aura {
-	position: absolute;
-	inset: 0;
-	overflow: hidden;
-	pointer-events: none;
-	border-radius: inherit;
-	background: linear-gradient(
-		90deg,
-		rgb(from var(--agent-aura) r g b / 0.34),
-		rgb(from var(--agent-aura) r g b / 0.14) 55%,
-		rgb(from var(--agent-aura) r g b / 0.22)
-	);
-}
-.agent-aura::after {
+/* A soft halo behind the mascot, like the album art's glow. It fades out
+   before the island's edges, so it never reads as a filled or cut-off shape. */
+.agent-mascot-wrap::before {
 	content: "";
 	position: absolute;
-	inset: 0 25%;
+	inset: -6px -18px;
+	z-index: -1;
+	pointer-events: none;
 	background: radial-gradient(
 		closest-side,
-		rgb(from var(--agent-aura) r g b / 0.32),
+		rgb(from var(--agent-aura) r g b / 0.5),
+		rgb(from var(--agent-aura) r g b / 0.16) 55%,
 		transparent
 	);
 	opacity: 0.6;
 }
-.agent-alert.kind-working .agent-aura::after {
-	animation: agent-aura-drift 5s ease-in-out infinite alternate;
+.agent-alert.kind-working .agent-mascot-wrap::before {
+	animation: agent-glow-breathe 3.6s ease-in-out infinite;
 }
-.agent-alert.kind-attention .agent-aura::after {
-	animation: agent-aura-breathe 1.8s ease-in-out infinite;
+.agent-alert.kind-attention .agent-mascot-wrap::before {
+	animation: agent-glow-breathe 1.8s ease-in-out infinite;
 }
-@keyframes agent-aura-drift {
-	from { transform: translateX(-75%); }
-	to { transform: translateX(75%); }
+/* A long task finishing is worth a second look. */
+.agent-alert[data-finish="long"] .agent-mascot-wrap::before {
+	animation: agent-glow-breathe 1.6s ease-in-out 3;
 }
-@keyframes agent-aura-breathe {
-	0%, 100% { opacity: 0.25; transform: scaleX(1.5); }
-	50% { opacity: 1; transform: scaleX(2); }
+@keyframes agent-glow-breathe {
+	0%, 100% { opacity: 0.4; }
+	50% { opacity: 0.8; }
 }
 .agent-alert.agent-tone-antigravity {
 	--agent-aura: rgba(124, 132, 255, 0.42);
@@ -107,6 +97,8 @@
 	overflow: hidden;
 }
 .agent-mascot-wrap {
+	position: relative;
+	isolation: isolate;
 	display: grid;
 	place-items: center;
 	width: 24px;
@@ -118,7 +110,6 @@
 	place-items: center;
 	width: 24px;
 	height: 22px;
-	filter: drop-shadow(0 2px 6px var(--agent-aura, rgba(124, 132, 255, 0.38)));
 	transform-origin: center 75%;
 	transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -148,22 +139,27 @@
 	animation: mascot-read-eyes 1.6s ease-in-out infinite;
 }
 .agent-mascot.mood-editing .mascot-body {
-	animation: mascot-type 0.44s ease-in-out infinite;
+	animation: mascot-type 1.4s ease-in-out infinite;
 }
 .agent-mascot.mood-editing .mascot-eye-pupils {
 	animation: mascot-blink 3.4s ease-in-out infinite;
 }
 .agent-mascot.mood-running .mascot-body {
-	animation: mascot-run 0.52s ease-in-out infinite;
+	animation: mascot-run 1.6s ease-in-out infinite;
 }
 .agent-mascot.mood-ready .mascot-body {
-	animation: mascot-celebrate 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+	animation: mascot-celebrate 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 1;
 }
 .agent-mascot.mood-attention .mascot-body {
-	animation: mascot-wiggle 0.85s ease-in-out infinite;
+	animation: mascot-wiggle 0.85s ease-in-out 2;
 }
 .agent-mascot.mood-error .mascot-body {
 	animation: mascot-shake 0.55s ease-in-out 2;
+}
+/* A turn of a few seconds ends without fanfare. */
+.agent-alert[data-finish="brief"] .mascot-body,
+.agent-alert[data-finish="brief"] .mascot-sparkle {
+	animation: none;
 }
 .agent-mascot .mascot-sparkle {
 	transform-origin: 24px 5px;
@@ -171,7 +167,7 @@
 }
 .agent-mascot .mascot-bang {
 	transform-origin: 24.3px 4.8px;
-	animation: mascot-bang-pulse 0.85s ease-in-out infinite;
+	animation: mascot-bang-pulse 1.8s ease-in-out infinite;
 }
 @keyframes mascot-float {
 	0%, 100% { transform: translateY(0px) scale(1, 1); }
@@ -195,16 +191,16 @@
 	92%, 100% { transform: translate(1.15px, -0.3px); }
 }
 @keyframes mascot-type {
-	0%, 100% { transform: translateY(0px) scale(1.05, 0.94); }
-	50% { transform: translateY(-1.8px) scale(0.96, 1.05); }
+	0%, 100% { transform: translateY(0px); }
+	50% { transform: translateY(-1.2px); }
 }
 @keyframes mascot-blink {
 	0%, 88%, 100% { transform: scaleY(1); }
 	93% { transform: scaleY(0.12); }
 }
 @keyframes mascot-run {
-	0%, 100% { transform: translateY(0px) rotate(-3deg) scale(1.04, 0.95); }
-	50% { transform: translateY(-2.2px) rotate(3deg) scale(0.96, 1.06); }
+	0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+	50% { transform: translateY(-1.2px) rotate(1.5deg); }
 }
 @keyframes mascot-celebrate {
 	0%, 100% { transform: translateY(0px) scale(1.06, 0.92); }
@@ -339,6 +335,94 @@
 .agent-alert.kind-error .agent-activity-status {
 	color: #ef9292;
 }
+.agent-name {
+	flex: none;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--bloom-text-muted, #999);
+	white-space: nowrap;
+}
+.agent-trailing {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.agent-more .agent-logo {
+	width: 14px;
+	height: 14px;
+}
+.agent-more {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 6px;
+	border: none;
+	border-radius: 8px;
+	font: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.1));
+	color: var(--bloom-text-muted, #999);
+	cursor: pointer;
+	transition: color 0.15s ease;
+}
+.agent-more:hover {
+	color: var(--bloom-text, white);
+}
+.agent-session {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	height: 40px;
+	flex: none;
+	padding: 0 8px;
+	border: none;
+	border-radius: 10px;
+	font: inherit;
+	text-align: left;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+.agent-session:hover {
+	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.08));
+}
+.agent-session-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+.agent-session-text > * {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.agent-session-text strong {
+	font-size: 12px;
+	font-weight: 600;
+}
+.agent-session-text span {
+	color: var(--bloom-text-muted, #999);
+}
+.agent-session.kind-attention .agent-session-text span {
+	color: #e9b873;
+}
+.agent-session.kind-error .agent-session-text span {
+	color: #ef9292;
+}
+.agent-session.kind-ready .agent-session-text span {
+	color: #86efac;
+}
+.agent-sessions-list {
+	overflow-y: auto;
+}
 .agent-elapsed {
 	flex: none;
 	color: var(--bloom-text-muted, #999);
@@ -367,7 +451,7 @@
 /* Set by AgentAlert from the system preference, unless the user opted in. */
 .agent-alert.reduce-motion,
 .agent-alert.reduce-motion *,
-.agent-alert.reduce-motion .agent-aura::after {
+.agent-alert.reduce-motion .agent-mascot-wrap::before {
 	animation: none !important;
 	transition: none !important;
 }

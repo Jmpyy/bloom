@@ -1,7 +1,13 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { agentAlertReducer, EMPTY_ALERTS, type AgentAlert } from "../agentAlerts";
+import {
+	agentAlertReducer,
+	alertHoldMs,
+	EMPTY_ALERTS,
+	type AgentAlert,
+	type AgentSession
+} from "../agentAlerts";
 import { useSettingsSync } from "./useSettingsSync";
 
 export function useAgentAlerts(mainWindow: boolean, blocked: boolean) {
@@ -61,11 +67,55 @@ export function useAgentAlerts(mainWindow: boolean, blocked: boolean) {
 		if (state.active.kind === "working" && state.active.session !== "bloom-preview") return;
 		const timer = setTimeout(
 			() => dispatch({ type: "finish" }),
-			state.active.kind === "attention" ? 8000 : 4000
+			alertHoldMs(state.active)
 		);
 		return () => clearTimeout(timer);
 	}, [state.active, blocked]);
+	// Sessions whose agent is open, busy or not. The backend forgets one when its
+	// agent exits, which need not change the entries, hence the timer.
+	const [open, setOpen] = useState<AgentSession[]>([]);
+	useEffect(() => {
+		if (!mainWindow || !enabled) {
+			setOpen([]);
+			return;
+		}
+		let disposed = false;
+		const refresh = () =>
+			invoke<AgentSession[]>("agent_sessions")
+				.then((next) => {
+					if (disposed) return;
+					setOpen((previous) =>
+						JSON.stringify(previous) === JSON.stringify(next) ? previous : next
+					);
+				})
+				.catch(() => {});
+		void refresh();
+		const timer = setInterval(() => void refresh(), 5000);
+		return () => {
+			disposed = true;
+			clearInterval(timer);
+		};
+	}, [mainWindow, enabled, state.entries]);
+	const sessions: AgentSession[] = [
+		...state.entries,
+		...open.filter(
+			(s) => !state.entries.some((e) => e.agent === s.agent && e.session === s.session)
+		)
+	];
+	// Goes to the session's terminal or editor. An alert that was waiting on the
+	// user is then done; work in progress keeps showing.
+	const focus = async (entry: AgentSession) => {
+		const focused = await invoke<boolean>("focus_agent_window", {
+			agent: entry.agent,
+			session: entry.session
+		}).catch(() => false);
+		const shown = state.entries.find((e) => e === entry);
+		if (focused && shown && shown.kind !== "working") dispatch({ type: "dismiss", entry: shown });
+		return focused;
+	};
 	return {
+		sessions,
+		focus,
 		active: blocked ? null : state.active,
 		attention: state.entries.filter((entry) => entry.kind === "attention"),
 		dismiss: () => {

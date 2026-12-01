@@ -319,6 +319,251 @@ fn connection_origin(stream: &TcpStream) -> Origin {
     })
 }
 
+/// The agent's process and its ancestors, nearest first: the terminal or editor
+/// hosting the agent is one of them. Stops at the shell, at Bloom itself, and at
+/// a parent that started after its child (a reused pid).
+fn host_chain(owner: Owner, info: impl Fn(u32) -> Option<(u32, String, u64)>) -> Vec<u32> {
+    let mut chain = Vec::new();
+    let (mut pid, mut child_started) = (owner.pid, owner.started);
+    for _ in 0..16 {
+        let Some((parent, name, started)) = info(pid) else {
+            break;
+        };
+        if pid <= 4
+            || pid == std::process::id()
+            || started > child_started
+            || name.eq_ignore_ascii_case("explorer.exe")
+        {
+            break;
+        }
+        chain.push(pid);
+        (pid, child_started) = (parent, started);
+    }
+    chain
+}
+
+/// The window to show for an agent: of the nearest process that has any, the one
+/// naming the project, else the topmost. `windows` is (window, pid, title) in
+/// z-order.
+fn pick_window(chain: &[u32], windows: &[(isize, u32, String)], project: &str) -> Option<isize> {
+    let project = project.to_lowercase();
+    chain.iter().find_map(|pid| {
+        let own: Vec<_> = windows.iter().filter(|(_, p, _)| p == pid).collect();
+        own.iter()
+            .find(|(_, _, title)| !project.is_empty() && title.to_lowercase().contains(&project))
+            .or(own.first())
+            .map(|(hwnd, _, _)| *hwnd)
+    })
+}
+
+/// Visible, titled top-level application windows as (window, pid, title), in z-order.
+fn app_windows() -> Vec<(isize, u32, String)> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+        GWL_EXSTYLE, WS_EX_TOOLWINDOW,
+    };
+    unsafe extern "system" fn collect(hwnd: HWND, param: LPARAM) -> BOOL {
+        let list = &mut *(param.0 as *mut Vec<(isize, u32, String)>);
+        let tool = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0;
+        if !tool && IsWindowVisible(hwnd).as_bool() {
+            let mut title = [0u16; 512];
+            let len = GetWindowTextW(hwnd, &mut title);
+            if len > 0 {
+                let mut pid = 0;
+                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                let title = String::from_utf16_lossy(&title[..len as usize]);
+                list.push((hwnd.0 as isize, pid, title));
+            }
+        }
+        BOOL(1)
+    }
+    let mut list = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut list as *mut _ as isize));
+    }
+    list
+}
+
+/// Title of the console a process is attached to: its terminal tab's title.
+/// Fails for a process with higher privileges than Bloom.
+fn console_title(pid: u32) -> Option<String> {
+    use windows::Win32::System::Console::{AttachConsole, FreeConsole, GetConsoleTitleW};
+    // Attaching is process-wide.
+    static ATTACHED: Mutex<()> = Mutex::new(());
+    let _guard = ATTACHED.lock().ok()?;
+    unsafe {
+        // Only debug builds have a console of their own; give it up meanwhile.
+        if cfg!(debug_assertions) {
+            let _ = FreeConsole();
+        }
+        let mut title = [0u16; 512];
+        let len = if AttachConsole(pid).is_ok() {
+            let len = GetConsoleTitleW(&mut title);
+            let _ = FreeConsole();
+            len
+        } else {
+            0
+        };
+        if cfg!(debug_assertions) {
+            let _ = AttachConsole(u32::MAX); // ATTACH_PARENT_PROCESS
+        }
+        let title = String::from_utf16_lossy(&title[..(len as usize).min(title.len())]);
+        (!title.is_empty()).then_some(title)
+    }
+}
+
+/// The only tab with this title. Several alike can't be told apart, and a wrong
+/// tab is worse than none.
+fn pick_tab(tabs: &[String], title: &str) -> Option<usize> {
+    let mut matches = tabs.iter().enumerate().filter(|(_, tab)| *tab == title);
+    let (index, _) = matches.next()?;
+    matches.next().is_none().then_some(index)
+}
+
+/// Selects the tab titled `title` in a Windows Terminal window. False if it has
+/// no such single tab, or runs as administrator while Bloom does not.
+fn select_terminal_tab(hwnd: isize, title: &str) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+        COINIT_MULTITHREADED,
+    };
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Accessibility::{
+        CUIAutomation, IUIAutomation, IUIAutomationSelectionItemPattern, TreeScope_Descendants,
+        UIA_ControlTypePropertyId, UIA_SelectionItemPatternId, UIA_TabItemControlTypeId,
+    };
+    let select = || -> windows::core::Result<bool> {
+        unsafe {
+            let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+            let window = uia.ElementFromHandle(HWND(hwnd as *mut _))?;
+            let is_tab = uia.CreatePropertyCondition(
+                UIA_ControlTypePropertyId,
+                &VARIANT::from(UIA_TabItemControlTypeId.0),
+            )?;
+            let found = window.FindAll(TreeScope_Descendants, &is_tab)?;
+            let mut tabs = Vec::new();
+            let mut names = Vec::new();
+            for index in 0..found.Length()? {
+                let tab = found.GetElement(index)?;
+                names.push(tab.CurrentName()?.to_string());
+                tabs.push(tab);
+            }
+            let Some(index) = pick_tab(&names, title) else {
+                return Ok(false);
+            };
+            let item: IUIAutomationSelectionItemPattern =
+                tabs[index].GetCurrentPatternAs(UIA_SelectionItemPatternId)?;
+            item.Select()?;
+            Ok(true)
+        }
+    };
+    unsafe {
+        let initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let selected = select().unwrap_or(false);
+        if initialized {
+            CoUninitialize();
+        }
+        selected
+    }
+}
+
+/// A session whose agent is still running, whether or not it is busy.
+#[derive(Serialize)]
+pub struct AgentSession {
+    agent: String,
+    session: String,
+    project: String,
+}
+
+#[tauri::command]
+pub fn agent_sessions() -> Vec<AgentSession> {
+    let mut sessions: Vec<_> = OWNERS.lock().map_or_else(
+        |_| Vec::new(),
+        |owners| {
+            owners
+                .iter()
+                .flat_map(|owners| owners.values())
+                .map(|(alert, _)| AgentSession {
+                    agent: alert.agent.clone(),
+                    session: alert.session.clone(),
+                    project: alert.project.clone(),
+                })
+                .collect()
+        },
+    );
+    sessions.sort_by(|a, b| (&a.agent, &a.session).cmp(&(&b.agent, &b.session)));
+    sessions
+}
+
+/// Brings the terminal or editor running a session forward. False if its window
+/// is unknown or Windows refused to give it focus (it then flashes instead).
+#[tauri::command]
+pub async fn focus_agent_window(agent: String, session: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            BringWindowToTop, FlashWindow, GetForegroundWindow, IsIconic, SetForegroundWindow,
+            ShowWindow, SW_RESTORE,
+        };
+        let found = OWNERS.lock().ok().and_then(|owners| {
+            let (alert, owner) = owners.as_ref()?.get(&format!("{agent}:{session}"))?;
+            Some((alert.project.clone(), *owner))
+        });
+        let Some((project, owner)) = found else {
+            return false;
+        };
+        if !process_alive(owner) {
+            return false;
+        }
+        let table = process_table();
+        let chain = host_chain(owner, |pid| {
+            let (parent, name) = table.get(&pid)?.clone();
+            Some((parent, name, process_started(pid)?))
+        });
+        let windows = app_windows();
+        let Some(mut hwnd) = pick_window(&chain, &windows, &project) else {
+            return false;
+        };
+        let host = windows.iter().find(|w| w.0 == hwnd).map(|w| w.1);
+        let is_terminal = host
+            .and_then(|pid| table.get(&pid))
+            .is_some_and(|(_, name)| name.eq_ignore_ascii_case("WindowsTerminal.exe"));
+        if is_terminal {
+            if let Some(title) = console_title(owner.pid) {
+                // One process hosts all of Windows Terminal's windows.
+                if let Some(window) = windows
+                    .iter()
+                    .filter(|w| Some(w.1) == host)
+                    .find(|w| select_terminal_tab(w.0, &title))
+                {
+                    hwnd = window.0;
+                }
+            }
+        }
+        let hwnd = HWND(hwnd as *mut _);
+        unsafe {
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(hwnd);
+            if GetForegroundWindow() != hwnd {
+                let _ = BringWindowToTop(hwnd);
+                let _ = SetForegroundWindow(hwnd);
+            }
+            if GetForegroundWindow() == hwnd {
+                return true;
+            }
+            let _ = FlashWindow(hwnd, true);
+        }
+        false
+    })
+    .await
+    .unwrap_or(false)
+}
+
 impl AgentAlert {
     fn validate(&mut self) -> Result<(), String> {
         if !["claude", "antigravity", "codex", "opencode"].contains(&self.agent.as_str())
@@ -622,7 +867,14 @@ fn hook_command(script: &Path, agent: &str) -> Result<String, String> {
     {
         return Err("Your profile path contains characters unsupported by agent hooks".into());
     }
-    Ok(format!("powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{path}\" -Agent {agent}"))
+    // Antigravity's CLI runs hooks in its own console, where "Hidden" would hide
+    // the user's terminal instead of a window of the hook's own.
+    let hidden = if agent == "antigravity" {
+        ""
+    } else {
+        " -WindowStyle Hidden"
+    };
+    Ok(format!("powershell.exe -NoLogo -NoProfile -NonInteractive{hidden} -ExecutionPolicy Bypass -File \"{path}\" -Agent {agent}"))
 }
 
 #[derive(Serialize)]
@@ -1125,6 +1377,47 @@ mod tests {
             find_owner(5, |pid| Some((pid + 1, "cmd.exe".into(), 1))),
             Origin::Unknown
         );
+    }
+    #[test]
+    fn host_window_is_the_nearest_ancestors_and_prefers_the_project() {
+        // explorer (5) -> terminal (10) -> pwsh (20) -> claude (30).
+        let tree = |pid| match pid {
+            5 => Some((1, "Explorer.EXE".to_string(), 1)),
+            10 => Some((5, "WindowsTerminal.exe".to_string(), 100)),
+            20 => Some((10, "pwsh.exe".to_string(), 200)),
+            30 => Some((20, "claude.exe".to_string(), 300)),
+            // Its parent id was reused by a later process.
+            40 => Some((30, "codex.exe".to_string(), 250)),
+            _ => None,
+        };
+        let chain = |pid, started| host_chain(Owner { pid, started }, tree);
+        assert_eq!(chain(30, 300), vec![30, 20, 10]);
+        assert_eq!(chain(40, 250), vec![40]);
+        let windows = [
+            (1, 5, "bloom - Explorer".to_string()),
+            (2, 10, "other".to_string()),
+            (3, 10, "Bloom - pwsh".to_string()),
+        ];
+        assert_eq!(pick_window(&[30, 20, 10], &windows, "bloom"), Some(3));
+        assert_eq!(pick_window(&[30, 20, 10], &windows, "missing"), Some(2));
+        assert_eq!(pick_window(&[40], &windows, "bloom"), None);
+    }
+    #[test]
+    fn tab_is_only_picked_when_its_title_is_unique() {
+        let tabs = ["PowerShell 7", "Antigravity - bloom", "PowerShell 7"].map(String::from);
+        assert_eq!(pick_tab(&tabs, "Antigravity - bloom"), Some(1));
+        assert_eq!(pick_tab(&tabs, "PowerShell 7"), None);
+        assert_eq!(pick_tab(&tabs, "claude"), None);
+    }
+    #[test]
+    fn antigravity_hooks_never_hide_the_shared_console() {
+        let script = Path::new("C:\\bloom\\agent-hook.ps1");
+        assert!(!hook_command(script, "antigravity")
+            .unwrap()
+            .contains("Hidden"));
+        assert!(hook_command(script, "claude")
+            .unwrap()
+            .contains("-WindowStyle Hidden"));
     }
     #[test]
     fn ended_agent_processes_clear_their_sessions() {

@@ -4,6 +4,7 @@ import {
 	EMPTY_ALERTS,
 	AGENT_ACTIVITIES,
 	agentActivityWidth,
+	alertHoldMs,
 	formatAgentElapsed,
 	type AgentAlert,
 	type AlertState
@@ -194,4 +195,19 @@ test("a session whose agent exited stops holding the notch after another finishe
 	state = reduce(state, { type: "present", now: 7001 });
 	expect(state.active).toBeNull();
 	expect(state.entries).toHaveLength(0);
+});
+
+
+test("completion holds longer for longer work, and normally when the start is unknown", () => {
+	const hold = (ms: number) => alertHoldMs({ kind: "ready", started: 1000, received: 1000 + ms });
+	expect(hold(0)).toBe(4000);
+	expect(hold(5000)).toBe(2000);
+	expect(hold(30_000)).toBe(4000);
+	expect(hold(300_000)).toBe(8000);
+});
+
+test("dismissing an outdated entry leaves the session's newer state alone", () => {
+	const ready = receive(EMPTY_ALERTS, "s1", "ready", 1000);
+	const working = receive(ready, "s1", "working", 2000);
+	expect(reduce(working, { type: "dismiss", entry: ready.entries[0] })).toBe(working);
 });

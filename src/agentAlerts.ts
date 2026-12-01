@@ -35,10 +35,30 @@ export function formatAgentElapsed(started: number, now: number): string {
 	const seconds = Math.max(0, Math.floor((now - started) / 1000));
 	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
+export type FinishWeight = "brief" | "normal" | "long";
+// How much notice a finished turn deserves. Without a known start (no working
+// event came first) the duration is unknown, so it gets the normal treatment.
+export function finishWeight(started?: number, received?: number): FinishWeight {
+	if (started === undefined || received === undefined || received <= started) return "normal";
+	const elapsed = received - started;
+	return elapsed < 15_000 ? "brief" : elapsed >= 60_000 ? "long" : "normal";
+}
+export function alertHoldMs(alert: {
+	kind: AgentAlertKind;
+	started?: number;
+	received?: number;
+}): number {
+	if (alert.kind === "attention") return 8000;
+	if (alert.kind !== "ready") return 4000;
+	return { brief: 2000, normal: 4000, long: 8000 }[finishWeight(alert.started, alert.received)];
+}
 // Logo + status form one group; reserve a 24px gap before the elapsed time.
 export function agentActivityWidth(statusWidth: number, elapsedWidth: number): number {
 	return Math.max(224, Math.ceil(32 + 20 + 8 + statusWidth + 24 + elapsedWidth));
 }
+/** A session in the list. Without a kind its agent is open but idle. */
+export type AgentSession = Pick<AgentAlert, "agent" | "session" | "project"> &
+	Partial<Pick<QueuedAlert, "kind" | "activity" | "started" | "received">>;
 export interface QueuedAlert extends AgentAlert {
 	received: number;
 	started: number;
@@ -125,6 +145,8 @@ export function agentAlertReducer(state: AlertState, action: AlertAction): Alert
 		case "replay":
 			return { ...state, active: action.entry };
 		case "dismiss":
+			// The session has moved on since this entry was shown.
+			if (!state.entries.includes(action.entry)) return state;
 			return {
 				entries: state.entries.filter((entry) => !sameSession(entry, action.entry)),
 				active: state.active && sameSession(state.active, action.entry) ? null : state.active

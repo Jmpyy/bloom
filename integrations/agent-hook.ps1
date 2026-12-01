@@ -76,6 +76,11 @@ try {
         $session = $eventData.session_id
         if (-not $session) { $session = $eventData.thread_id }
         if (-not $session) { $session = $eventData.conversationId }
+        # Antigravity leaves its tab with the shell's title. Name it, so its tab can
+        # be told apart (by the user, and by Bloom when it switches to it).
+        if ($Agent -eq 'antigravity') {
+            try { [Console]::Title = "Antigravity - $project" } catch {}
+        }
         if ($session) {
             $payload = @{ agent = $Agent; session = [string]$session; project = [string]$project; kind = $kind }
             if ($activity) { $payload.activity = $activity }
