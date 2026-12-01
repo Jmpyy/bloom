@@ -488,11 +488,16 @@ img {
 .visualizer-horizontal .bar-horizontal {
 	width: 3px;
 	height: 100%;
-	background: var(--bloom-text, white);
-	box-shadow: 0 0 8px var(--bloom-border, rgba(255, 255, 255, 0.3));
+	background: var(--music-accent, var(--bloom-text, white));
+	opacity: 0.5;
 	border-radius: 2px;
 	transform-origin: center;
-	will-change: transform;
+	transform: scaleY(0.1);
+	transition: transform 0.09s linear, opacity 0.2s ease;
+}
+
+.visualizer-horizontal.playing .bar-horizontal {
+	opacity: 0.95;
 }
 
 /* Album art (compact mode) */
@@ -1203,7 +1208,7 @@ img {
 	align-items: center;
 	width: 100%;
 	height: 100%;
-	gap: 22px;
+	gap: 18px;
 }
 
 .album-art-section {
@@ -1493,9 +1498,9 @@ img {
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	filter: blur(52px) saturate(3.5) contrast(1.1) brightness(1.4);
+	filter: blur(48px) saturate(1.7) brightness(0.9);
 	transform: scale(1.8);
-	opacity: 0.85;
+	opacity: 0.6;
 	transition:
 		opacity 0.6s ease,
 		filter 0.8s ease;
@@ -2335,7 +2340,7 @@ img {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
-	padding: 3px 3px;
+	padding: 8px 4px 4px;
 	box-sizing: border-box;
 }
 
@@ -2347,8 +2352,8 @@ img {
 }
 
 .cmp-row-info {
-	gap: 8px;
-	padding-bottom: 6px;
+	gap: 12px;
+	padding-bottom: 8px;
 }
 
 .cmp-row-progress {
@@ -2358,7 +2363,7 @@ img {
 
 .cmp-row-controls {
 	justify-content: space-between;
-	padding-top: 8px;
+	padding-top: 4px;
 }
 
 /* Album art */
@@ -2369,7 +2374,7 @@ img {
 	overflow: hidden;
 	flex-shrink: 0;
 	background: rgba(255, 255, 255, 0.05);
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
 	perspective: 300px;
 }
 
@@ -2396,7 +2401,7 @@ img {
 	flex-direction: column;
 	min-width: 0;
 	flex: 1;
-	gap: 1px;
+	gap: 3px;
 }
 
 .cmp-marquee-wrap {
@@ -2407,7 +2412,7 @@ img {
 }
 
 .cmp-title {
-	font-size: 15px;
+	font-size: 14px;
 	font-weight: 600;
 	color: var(--bloom-text, white);
 	white-space: nowrap;
@@ -2447,7 +2452,7 @@ img {
 
 .cmp-visualizer {
 	flex-shrink: 0;
-	opacity: 0.7;
+	opacity: 0.95;
 }
 
 /* Buttons */
@@ -2481,14 +2486,21 @@ img {
 }
 
 .cmp-play {
-	width: 44px;
-	height: 44px;
+	width: 40px;
+	height: 40px;
+	margin: 0 6px;
+	background: rgba(127, 127, 127, 0.22);
+	opacity: 1;
+}
+
+.cmp-play:hover {
+	background: rgba(127, 127, 127, 0.34);
 }
 
 .cmp-main-controls {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: 6px;
 }
 
 .cmp-slide-wrap {
@@ -2508,7 +2520,7 @@ img {
 
 /* Progress bar */
 .cmp-time {
-	font-size: 11px;
+	font-size: 10px;
 	font-weight: 500;
 	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.5));
 	min-width: 30px;
@@ -2519,7 +2531,7 @@ img {
 
 .cmp-track-bar {
 	flex: 1;
-	height: 3px;
+	height: 4px;
 	background: rgba(255, 255, 255, 0.15);
 	border-radius: 2px;
 	position: relative;
@@ -2532,7 +2544,7 @@ img {
 
 .cmp-track-bar:hover {
 	height: 6px;
-	margin: -1.5px 0;
+	margin: -1px 0;
 }
 
 .cmp-track-fill {
@@ -2540,10 +2552,10 @@ img {
 	left: 0;
 	top: 0;
 	height: 100%;
-	background: var(--bloom-text, white);
+	background: var(--music-accent, var(--bloom-text, white));
 	border-radius: 2px;
 	pointer-events: none;
-	transition: width 0.1s linear;
+	transition: width 0.25s linear;
 }
 
 .cmp-seek {
@@ -2669,4 +2681,10 @@ img {
 .cmp-output-check {
 	font-size: 11px;
 	opacity: 0.6;
+}
+
+/* The album's colour is lightened for dark islands. */
+.light-mode .visualizer-horizontal .bar-horizontal,
+.light-mode .cmp-track-fill {
+	background: color-mix(in srgb, var(--music-accent, var(--bloom-text, black)) 55%, black);
 }

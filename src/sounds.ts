@@ -15,6 +15,7 @@ export type SoundName =
 	| "unplug"
 	| "lowBattery"
 	| "update"
+	| "greeting"
 	| "open"
 	| "close"
 	| "drop"
@@ -52,6 +53,10 @@ const SOUNDS: Record<SoundName, { category: SoundCategory; notes: Note[] }> = {
 	unplug: { category: "system", notes: [note(659.25, 0, 0.3), note(440, 0.08, 0.6)] },
 	lowBattery: { category: "system", notes: [note(493.88, 0, 0.4), note(493.88, 0.22, 0.7)] },
 	update: { category: "system", notes: [note(739.99, 0, 0.4), note(1108.73, 0.1, 0.8, 0.2)] },
+	greeting: {
+		category: "system",
+		notes: [note(440, 0, 0.7, 0.2), note(554.37, 0.14, 0.8, 0.2), note(659.25, 0.28, 1.2, 0.2)]
+	},
 	open: { category: "interface", notes: [note(330, 0, 0.16, 0.1, 495)] },
 	close: { category: "interface", notes: [note(495, 0, 0.14, 0.08, 330)] },
 	drop: { category: "interface", notes: [note(740, 0, 0.18, 0.14, 370)] },

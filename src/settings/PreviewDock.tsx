@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "framer-motion";
 import { Folder, HardDrive, Trash2 } from "lucide-react";
-import { EdgeSurface } from "../components/EdgeSurface";
 import type { AppInfo } from "../dockApps";
 import { parseCustomFolders, parseEnabledFolders } from "../dockExtras";
 import type { useSettings } from "./useSettings";
@@ -134,7 +133,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 			)}
 			<motion.div
 				className={
-					"dock dock-impacted dock-expanded settings-preview-dock" +
+					"dock dock-expanded settings-preview-dock" +
 					(settings.dockIconOnly ? " dock-icon-only" : "") +
 					(settings.dockAdaptive && settings.dockMode === "fixed" ? " dock-adaptive" : "")
 				}
@@ -142,7 +141,6 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 				animate={{ y: settings.dockMode === "peek" && !revealed ? 42 : 0, opacity: 1 }}
 				transition={{ type: "spring", stiffness: 420, damping: 30 }}
 			>
-				<EdgeSurface edge="bottom" flares />
 				<div className="dock-reorder-container">
 					{item(
 						"Start",

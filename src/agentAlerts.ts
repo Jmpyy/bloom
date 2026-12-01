@@ -59,6 +59,26 @@ export function agentActivityWidth(statusWidth: number, elapsedWidth: number): n
 /** A session in the list. Without a kind its agent is open but idle. */
 export type AgentSession = Pick<AgentAlert, "agent" | "session" | "project"> &
 	Partial<Pick<QueuedAlert, "kind" | "activity" | "started" | "received">>;
+/** How long a session may go without an event before it looks stuck; a command
+    may legitimately run much longer than a model thinks. */
+export function stalledAfterMs(session: { kind?: string; activity?: string }): number | null {
+	if (session.kind !== "working") return null;
+	return session.activity === "running" ? 15 * 60_000 : 5 * 60_000;
+}
+/** Where the hotkey goes: whoever needs the user, else the session after the last. */
+export function nextSession<T extends AgentSession>(sessions: T[], last: string | null): T | null {
+	const key = (s: T) => `${s.agent}:${s.session}`;
+	const real = sessions.filter((s) => s.session !== "bloom-preview");
+	const waiting =
+		real.find((s) => s.kind === "attention") ??
+		real.find((s) => s.kind === "error") ??
+		real.find((s) => s.kind === "ready");
+	if (waiting) return waiting;
+	// By key, as the list's own order changes with every event.
+	const ordered = [...real].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+	if (ordered.length === 0) return null;
+	return ordered[(ordered.findIndex((s) => key(s) === last) + 1) % ordered.length];
+}
 export interface QueuedAlert extends AgentAlert {
 	received: number;
 	started: number;

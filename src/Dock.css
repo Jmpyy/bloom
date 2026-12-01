@@ -51,149 +51,138 @@ body {
 	transition: opacity 0.1s ease !important;
 }
 
-/* App Preview Tooltip */
+/* Window previews, laid out like the Windows taskbar's */
 .preview-tooltip {
 	position: absolute;
-	bottom: calc(100% + 20px);
+	bottom: calc(100% + 14px);
 	left: 50%;
-	transform: translateX(-50%) !important;
-	background: rgba(30, 30, 30, 0.85);
-	backdrop-filter: blur(20px);
-	-webkit-backdrop-filter: blur(20px);
-	border: 1px solid rgba(255, 255, 255, 0.15);
-	border-radius: 12px;
-	padding: 8px;
 	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 8px;
-	box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
+	gap: 4px;
+	max-width: 85vw;
+	padding: 6px;
+	border-radius: 14px;
+	background: var(--bloom-bg-expanded, rgba(24, 24, 26, 0.96));
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--bloom-text, white) 10%, transparent),
+		0 8px 24px rgba(0, 0, 0, 0.32);
+	color: var(--bloom-text, white);
+	overflow-x: auto;
+	scrollbar-width: none;
+	cursor: default;
 	pointer-events: auto;
 	z-index: 100;
-	min-width: 160px;
-	min-height: 100px;
-	transform-origin: bottom center;
 }
 
-.preview-tooltip::after {
+/* Keeps the pointer's way from the icon to the preview inside the dock item. */
+.dock-icon-wrapper:has(.preview-tooltip)::before {
 	content: "";
 	position: absolute;
-	top: 100%;
-	left: 0;
-	right: 0;
-	height: 25px;
-	background: transparent;
-}
-
-.preview-tooltip.multi {
-	min-width: auto;
-	max-width: 85vw;
-}
-
-.preview-items {
-	display: flex;
-	flex-direction: row;
-	gap: 12px;
-	max-width: 100%;
-	overflow-x: auto;
-	padding: 4px;
+	left: -6px;
+	right: -6px;
+	bottom: 100%;
+	height: 16px;
 }
 
 .preview-item {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	cursor: pointer;
-	transition: all 0.15s ease;
+	flex: none;
+	width: 208px;
 	padding: 6px;
-	border-radius: 8px;
-	pointer-events: auto;
-	border: 2px solid transparent;
+	border-radius: 9px;
+	cursor: pointer;
+	transition: background 0.12s ease;
+}
+
+.preview-item:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 10%, transparent);
+}
+
+.preview-item:active {
+	background: color-mix(in srgb, var(--bloom-text, white) 6%, transparent);
+}
+
+.preview-header {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	height: 24px;
+	margin-bottom: 6px;
+}
+
+.preview-header .preview-icon {
+	width: 16px;
+	height: 16px;
+	flex: none;
+	object-fit: contain;
+}
+
+.preview-label {
+	flex: 1;
+	min-width: 0;
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .preview-close-btn {
-	position: absolute;
-	top: 10px;
-	right: 10px;
-	background: rgba(18, 18, 18, 0.85);
-	box-shadow:
-		inset 0 0 0 1px rgba(255, 255, 255, 0.3),
-		0 2px 8px rgba(0, 0, 0, 0.45);
-	border: none;
-	color: rgba(255, 255, 255, 0.9);
-	border-radius: 50%;
 	width: 24px;
 	height: 24px;
 	padding: 0;
-	margin: 0;
-	cursor: pointer;
+	flex: none;
+	display: grid;
+	place-items: center;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
 	opacity: 0;
-	transform: scale(1);
-	transform-origin: center;
-	transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-	z-index: 10;
-	outline: none;
+	cursor: pointer;
+	transition:
+		opacity 0.12s ease,
+		background 0.12s ease;
 }
 
-.preview-item:hover .preview-close-btn {
+.preview-item:hover .preview-close-btn,
+.preview-close-btn:focus-visible {
 	opacity: 1;
 }
 
 .preview-close-btn:hover {
-	background: rgba(239, 68, 68, 1);
-	box-shadow:
-		inset 0 0 0 1px rgba(239, 68, 68, 1),
-		0 4px 12px rgba(239, 68, 68, 0.4);
+	background: #c42b1c;
 	color: white;
-	transform: scale(1.08);
-}
-
-.preview-close-btn:active {
-	transform: scale(0.95);
 }
 
 .preview-close-btn svg {
-	position: absolute;
-	top: 50%;
-	left: 50%;
-	transform: translate(-50%, -50%);
-	width: 10px;
-	height: 10px;
-	display: block;
-	pointer-events: none;
+	width: 12px;
+	height: 12px;
 }
 
-.preview-item:hover {
-	background: rgba(255, 255, 255, 0.12);
-	transform: translateY(-4px);
-	border-color: rgba(59, 130, 246, 0.6);
-}
-
-.preview-item:active {
-	transform: translateY(-1px) scale(0.98);
-	border-color: rgba(59, 130, 246, 0.9);
-}
-
-.preview-item img {
-	max-width: 220px;
-	max-height: 130px;
+.preview-thumb {
+	height: 117px;
+	display: grid;
+	place-items: center;
 	border-radius: 6px;
-	object-fit: cover;
-	background: rgba(0, 0, 0, 0.5);
-	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+	background: color-mix(in srgb, var(--bloom-text, white) 5%, transparent);
+	overflow: hidden;
 }
 
-.preview-label {
-	color: rgba(255, 255, 255, 0.9);
-	font-size: 12px;
-	font-weight: 500;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	overflow: hidden;
+/* The whole window, in its own proportions. */
+.preview-thumb img {
 	max-width: 100%;
-	padding: 0 4px;
+	max-height: 117px;
+	object-fit: contain;
+	border-radius: 4px;
+}
+
+.preview-thumb .preview-thumb-icon {
+	width: 40px;
+	height: 40px;
+	opacity: 0.8;
+}
+
+.preview-item.focused .preview-label {
+	font-weight: 650;
 }
 
 .dock {
@@ -201,35 +190,30 @@ body {
 	flex-direction: row;
 	align-items: center;
 	justify-content: center;
-	gap: 12px;
-	padding: 8px 8px;
-	border-radius: 18px 18px 0 0;
-	/* Painted by the .edge-surface child (see components/EdgeSurface.css). */
-	--surface-bg: var(--bloom-bg, rgba(0, 0, 0, 0.8));
-	/* A restrained rim with a brighter, light-catching top edge. */
-	--surface-edge: var(--bloom-text, white);
-	--surface-light: white;
-	isolation: isolate;
-	border: none;
+	gap: 4px;
+	padding: 5px 6px;
+	/* Floats above the screen edge. */
+	margin-bottom: 8px;
+	border-radius: 14px;
+	background: var(--bloom-bg, rgba(0, 0, 0, 0.8));
+	/* Drawn inside, so it adds nothing to the bar's height. */
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--bloom-text, white) 10%, transparent),
+		0 6px 20px rgba(0, 0, 0, 0.28);
 	color: var(--bloom-text, white);
 	position: relative;
 	z-index: 2;
 	transform-origin: bottom center;
 	pointer-events: auto;
-	transition: padding 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 	overflow: visible;
 	/* Re-enable pointer events for the dock itself */
-}
-
-.dock.dock-impacted {
-	padding: 8px 14px;
 }
 
 .dock-reorder-container {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
-	gap: 12px;
+	gap: 4px;
 	overflow: visible;
 }
 
@@ -237,14 +221,14 @@ body {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
-	gap: 12px;
+	gap: 4px;
 }
 
 .dock-app-divider {
 	width: 1px;
-	height: 26px;
+	height: 20px;
 	flex: none;
-	margin: 0 2px;
+	margin: 0 4px;
 	border-radius: 1px;
 	background: color-mix(in srgb, var(--bloom-text, white) 24%, transparent);
 	pointer-events: none;
@@ -260,16 +244,20 @@ body {
 }
 
 .dock-icon {
-	width: 36px;
-	height: 36px;
+	width: 38px;
+	height: 38px;
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	border-radius: 12px;
-	background: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.05) 100%);
+	border-radius: 9px;
+	background: transparent;
 	color: var(--bloom-text, white);
-	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-	transition: opacity 0.2s ease;
+	transition: background 0.12s ease;
+}
+
+.dock-icon-wrapper:hover > .dock-icon,
+.dock-icon-wrapper:hover > * > .dock-icon {
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
 }
 
 .dock-icon img {
@@ -286,13 +274,6 @@ body {
 	height: 24px;
 	stroke: rgba(255, 255, 255, 0.9);
 }
-
-.dock-icon-only .dock-icon {
-	background: transparent;
-	border-radius: 0;
-	box-shadow: none;
-}
-
 .dock-icon-only .dock-icon img {
 	width: 32px;
 	height: 32px;
@@ -307,26 +288,36 @@ body {
 	font-size: 16px;
 }
 
-/* Active application indicator */
+/* Open apps have a short line, the app in front a longer accent one. */
 .active-indicator {
-	position: absolute;
-	bottom: -4px;
-	width: 4px;
-	height: 4px;
-	background: white;
-	border-radius: 50%;
-	box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+	width: 6px;
+	height: 3px;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--bloom-text, white) 60%, transparent);
+	transition:
+		width 0.16s ease,
+		background 0.16s ease;
+}
+
+.active-indicator.focused {
+	width: 16px;
+	background: #4cc2ff;
+	background: AccentColor;
+}
+
+.active-indicator.more {
+	width: 3px;
 }
 
 .window-dots {
 	position: absolute;
-	bottom: -4px;
+	bottom: 0;
+	left: 0;
+	right: 0;
 	display: flex;
-	gap: 3px;
-}
-
-.window-dots .active-indicator {
-	position: static;
+	justify-content: center;
+	gap: 2px;
+	pointer-events: none;
 }
 
 .start-icon-inner {

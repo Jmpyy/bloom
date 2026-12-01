@@ -480,7 +480,6 @@ body {
 }
 
 .settings-preview-dock .dock-icon { padding: 0; border: 0; cursor: pointer; }
-.settings-preview-dock .dock-icon:hover { transform: translateY(-4px) scale(1.08); }
 .settings-preview-dock .dock-icon .fallback-icon { margin: auto; }
 .settings-preview-dock-popover { position: absolute; left: 50%; bottom: 65px; transform: translateX(-50%); z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 80px; padding: 6px 9px; border-radius: 8px; background: var(--bloom-bg-expanded, #222); color: var(--bloom-text, #fff); font-size: 11px; box-shadow: 0 6px 20px rgba(0,0,0,.3); white-space: nowrap; }
 .settings-preview-window-thumb { width: 75px; height: 42px; overflow: hidden; border-radius: 4px; background: #30333b; border: 1px solid rgba(255,255,255,.2); }

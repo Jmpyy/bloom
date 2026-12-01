@@ -30,6 +30,8 @@ import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
 import { finishWeight } from "./agentAlerts";
 import { playSound } from "./sounds";
+import { useAlbumAccent } from "./albumAccent";
+import { takeGreeting, type Greeting } from "./greeting";
 import { AgentSessionsPanel, agentSessionsHeight } from "./components/AgentSessionsPanel";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -76,6 +78,9 @@ import {
 	Eye,
 	EyeOff,
 	SlidersHorizontal,
+	Sun as GreetingSun,
+	Sunset as GreetingSunset,
+	MoonStar as GreetingMoon,
 	Ellipsis,
 	Scissors,
 	Lock,
@@ -346,23 +351,24 @@ export const Visualizer = memo(function Visualizer({
 	bars?: number;
 	height?: number;
 }) {
-	const [audioData, setAudioData] = useState<number[]>(new Array(bars).fill(0.18));
+	// Written straight to the bars: levels arrive many times a second, too often
+	// for a React render. A CSS transition smooths the steps between them.
+	const barsRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
-		if (!isPlaying) {
-			setAudioData(new Array(bars).fill(0.18));
-			return;
-		}
-
+		const root = barsRef.current;
+		const show = (levels: number[] | null) => {
+			if (!root) return;
+			for (let i = 0; i < root.children.length; i++) {
+				const level = levels ? Math.max(0.2, levels[i] ?? 0.18) : 0.1;
+				(root.children[i] as HTMLElement).style.transform = `scaleY(${level.toFixed(2)})`;
+			}
+		};
+		show(null);
+		if (!isPlaying) return;
 		const unlisten = listen<{ frequencies: number[] }>("audio-visualization", (event) => {
-			// If we receive fewer frequencies than bars, repeat or interpolate
-			// If more, slice
-			let data = event.payload.frequencies;
-			if (data.length > bars) data = data.slice(0, bars);
-			while (data.length < bars) data.push(0.18);
-			setAudioData(data);
+			show(event.payload.frequencies);
 		});
-
 		return () => {
 			unlisten.then((fn) => fn());
 		};
@@ -370,24 +376,12 @@ export const Visualizer = memo(function Visualizer({
 
 	return (
 		<div
-			className="visualizer-horizontal"
+			ref={barsRef}
+			className={`visualizer-horizontal ${isPlaying ? "playing" : ""}`}
 			style={{ height: `${height}px`, width: `${bars * 6}px` }}
 		>
-			{audioData.map((value, i) => (
-				<motion.div
-					key={i}
-					className="bar-horizontal"
-					animate={{
-						scaleY: isPlaying ? Math.max(0.2, value) : 0.1,
-						opacity: isPlaying ? 0.95 : 0.5
-					}}
-					transition={{
-						type: "spring",
-						stiffness: 600,
-						damping: 30,
-						mass: 0.5
-					}}
-				/>
+			{Array.from({ length: bars }, (_, i) => (
+				<div key={i} className="bar-horizontal" />
 			))}
 		</div>
 	);
@@ -780,6 +774,7 @@ function App() {
 		() => localStorage.getItem("bloom-show-update-indicator") !== "false"
 	);
 	const [showUpdatePulse, setShowUpdatePulse] = useState(false);
+	const [greeting, setGreeting] = useState<Greeting | null>(null);
 
 	useEffect(() => {
 		if (windowLabel !== "main") return;
@@ -943,6 +938,25 @@ function App() {
 	const systemSyncQueue = useRef<Promise<void>>(Promise.resolve());
 	const appliedDock = useRef<{ enabled: boolean; mode: string } | null>(null);
 	const appliedNotchMode = useRef<string | null>(null);
+
+	// Greets once after signing in, when the island has settled.
+	const greetedRef = useRef(false);
+	useEffect(() => {
+		if (windowLabel !== "main" || !isReady || startupAnimating || greetedRef.current) return;
+		const timer = setTimeout(() => {
+			greetedRef.current = true;
+			void takeGreeting().then((next) => {
+				if (!next) return;
+				setGreeting(next);
+				void playSound("greeting");
+				triggerEventPeek(6000);
+				setTimeout(() => setGreeting(null), 6000);
+			});
+		}, 2500);
+		return () => clearTimeout(timer);
+	}, [isReady, startupAnimating, triggerEventPeek]);
+
+	useAlbumAccent(albumArtUrl);
 
 	const soundedOpenRef = useRef(isOpen);
 	useEffect(() => {
@@ -2713,18 +2727,25 @@ function App() {
 
 	// Poll system metrics for status widgets (paused while hidden in fullscreen games)
 	useEffect(() => {
-		if (!isVisible) return;
+		const shown = [...statusWidgets.left, ...statusWidgets.right].map(String);
+		// Each reading only if a widget shows it.
+		const wanted = ["cpu", "ram", "disk", "net"].filter((id) => shown.includes(id));
+		if (!isVisible || wanted.length === 0) return;
 		const fetchMetrics = () => {
-			invoke<number>("get_cpu_usage")
+			if (wanted.includes("cpu"))
+				invoke<number>("get_cpu_usage")
 				.then(setCpuUsage)
 				.catch((e) => console.warn("CPU:", e));
-			invoke<number>("get_ram_usage")
+			if (wanted.includes("ram"))
+				invoke<number>("get_ram_usage")
 				.then(setRamUsage)
 				.catch((e) => console.warn("RAM:", e));
-			invoke<number>("get_disk_space")
+			if (wanted.includes("disk"))
+				invoke<number>("get_disk_space")
 				.then(setDiskSpace)
 				.catch((e) => console.warn("Disk:", e));
-			invoke<[number, number]>("get_network_speed")
+			if (wanted.includes("net"))
+				invoke<[number, number]>("get_network_speed")
 				.then(([up, down]) => {
 					setNetUpSpeed(up);
 					setNetDownSpeed(down);
@@ -2734,7 +2755,7 @@ function App() {
 		fetchMetrics();
 		const interval = setInterval(fetchMetrics, 3000);
 		return () => clearInterval(interval);
-	}, [isVisible]);
+	}, [isVisible, statusWidgets]);
 
 	// Listen for brightness changes
 	useEffect(() => {
@@ -3332,8 +3353,8 @@ function App() {
 			const totalWidgets = statusWidgets.left.length + statusWidgets.right.length;
 			return Math.max(Math.min(200 + totalWidgets * 50, 380) - clock24hTrim, statusFitWidth);
 		}
-		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
-		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
+		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 320 : 340;
+		if ((greeting || showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
 
 		let w = 140 - clock24hTrim;
 		if (isMusicMode) {
@@ -3374,7 +3395,7 @@ function App() {
 		if (bloomMode === "status") return 36;
 		if (isMusicMode && isOpen) {
 			const hasProgressBar = (mediaInfo.duration_ms ?? 0) > 0;
-			let h = mediaLayout === "compact" ? (hasProgressBar ? 132 : 116) : 120;
+			let h = mediaLayout === "compact" ? (hasProgressBar ? 144 : 122) : 120;
 			if (mediaLayout === "compact") {
 				if (compactVolumeExpanded) h += 36;
 			}
@@ -4030,9 +4051,32 @@ function App() {
 												}
 											>
 												<AnimatePresence mode="wait">
-													{!agentAlert && !agentAlertOnScreen && (showPowerPulse || showLowBatteryPulse || showUpdatePulse) &&
+													{!agentAlert && !agentAlertOnScreen && (greeting || showPowerPulse || showLowBatteryPulse || showUpdatePulse) &&
 													!isHovered ? (
-														showUpdatePulse ? (
+														greeting ? (
+															<motion.div
+																key="greeting-view"
+																initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
+																animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+																exit={{ opacity: 0, scale: 1.05, filter: "blur(4px)" }}
+																className="power-pulse-content"
+															>
+																{greeting === "morning" ? (
+																	<GreetingSun size={15} color="#FFD60A" />
+																) : greeting === "afternoon" ? (
+																	<GreetingSunset size={15} color="#FF9F0A" />
+																) : (
+																	<GreetingMoon size={15} color="#A5B4FC" />
+																)}
+																<span className="label">
+																	{greeting === "morning"
+																		? t("greeting.morning")
+																		: greeting === "afternoon"
+																			? t("greeting.afternoon")
+																			: t("greeting.night")}
+																</span>
+															</motion.div>
+														) : showUpdatePulse ? (
 															<motion.div
 																key="update-pulse-view"
 																initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}

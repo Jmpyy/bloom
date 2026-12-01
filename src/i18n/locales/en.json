@@ -763,6 +763,7 @@
 		"previewLabel": "Agent notification preview",
 		"previewAgent": "Preview agent",
 		"previewEvent": "Preview event",
+		"hotkeyNote": "Ctrl+Alt+J goes to the session that needs you, or to the next one.",
 		"test": "Test notch",
 		"connectGroup": "Connect your agents",
 		"updateOpenCode": "Update for OpenCode 2 support",
@@ -807,6 +808,7 @@
 		"resolved": "Resumed",
 		"stopped": "Stopped",
 		"sessions": "AI sessions",
+		"stalled": "No recent activity",
 		"idle": "Idle",
 		"noSessions": "No active sessions",
 		"windowNotFound": "Couldn’t switch to that window",
@@ -839,5 +841,12 @@
 		"systemDesc": "Charging, low battery and updates",
 		"interface": "Interface",
 		"interfaceDesc": "Taps, opening panels and dropping files"
+	},
+	"greeting": {
+		"morning": "Good morning",
+		"afternoon": "Good afternoon",
+		"night": "Good evening",
+		"setting": "Greeting",
+		"settingDesc": "Say hello in the island after you sign in"
 	}
 }

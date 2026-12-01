@@ -51,7 +51,7 @@ identify the reviewer or report the approval decision. Approval prompts remain i
 Codex. Older hooks that send `checking` also display **Working**.
 
 The live activity is a single row at the normal 36px notch height. The agent's animated
-logo, name and status sit on the left; the logos of other open agents and the elapsed
+logo and status sit on the left; the logos of other open agents and the elapsed
 wall time on the right. A finished turn of under 15 seconds plays no sound. There are
 no center dots, checkmark or close button on working/completion states. Status
 changes preserve elapsed time. Completion holds for two, four or eight seconds (under 15
@@ -114,7 +114,9 @@ rotates continuously; reduced-motion preferences disable the rotation unless
 Hover leaves the activity compact. Clicking it opens the list of sessions, which is also
 one of the notch's panels while any agent is open; closing it restores the activity with
 its elapsed time intact. Right-click dismisses the activity. Bloom learns of a session at
-its first event, so after Bloom restarts an idle session is listed once it is used again.
+its first event and remembers it across its own restarts (`agents/sessions.json`) while
+the agent runs. A session without events for five minutes, or fifteen while running a
+command, shows **No recent activity**. Ctrl+Alt+J goes to the session that needs you.
 Music moves to its usual side bubble while the agent holds the pill.
 Claude Code and OpenCode setup also show restart instructions and wait for a real
 agent event before confirming the connection.

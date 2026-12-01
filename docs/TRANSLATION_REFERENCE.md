@@ -925,6 +925,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentIntegrations.previewLabel` | Agent notification preview |
 | `agentIntegrations.previewAgent` | Preview agent |
 | `agentIntegrations.previewEvent` | Preview event |
+| `agentIntegrations.hotkeyNote` | Ctrl+Alt+J goes to the session that needs you, or to the next one. |
 | `agentIntegrations.test` | Test notch |
 | `agentIntegrations.connectGroup` | Connect your agents |
 | `agentIntegrations.updateOpenCode` | Update for OpenCode 2 support |
@@ -972,6 +973,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentActivity.resolved` | Resumed |
 | `agentActivity.stopped` | Stopped |
 | `agentActivity.sessions` | AI sessions |
+| `agentActivity.stalled` | No recent activity |
 | `agentActivity.idle` | Idle |
 | `agentActivity.noSessions` | No active sessions |
 | `agentActivity.windowNotFound` | Couldn’t switch to that window |
@@ -1010,3 +1012,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `sounds.systemDesc` | Charging, low battery and updates |
 | `sounds.interface` | Interface |
 | `sounds.interfaceDesc` | Taps, opening panels and dropping files |
+
+## Greeting
+
+| Reference key | English text |
+| --- | --- |
+| `greeting.morning` | Good morning |
+| `greeting.afternoon` | Good afternoon |
+| `greeting.night` | Good evening |
+| `greeting.setting` | Greeting |
+| `greeting.settingDesc` | Say hello in the island after you sign in |

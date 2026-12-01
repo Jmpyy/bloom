@@ -462,6 +462,12 @@ unsafe extern "system" fn focus_event_proc(
     }
 
     let hwnd_raw = hwnd.0 as isize;
+    // The dock marks the app in front.
+    if let Some(app) = WINDOW_CHANGE_APP_HANDLE.get().cloned() {
+        tauri::async_runtime::spawn(async move {
+            let _ = app.emit_to("dock", "window-focused", hwnd_raw);
+        });
+    }
     if let Some(map) = crate::state::FOCUS_TIMESTAMPS.get() {
         if let Ok(mut guard) = map.lock() {
             guard.insert(hwnd_raw, crate::utils::get_now_ms());
@@ -638,11 +644,15 @@ unsafe extern "system" fn taskbar_event_proc(
     _h_win_event_hook: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
     _event: u32,
     hwnd: HWND,
-    _id_object: i32,
+    id_object: i32,
     _id_child: i32,
     _dw_event_thread: u32,
     _dwms_event_time: u32,
 ) {
+    // The pointer and carets report every move too; only windows matter here.
+    if id_object != 0 {
+        return;
+    }
     if NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed) {
         let mut class_name = [0u8; 256];
         let len = windows::Win32::UI::WindowsAndMessaging::GetClassNameA(hwnd, &mut class_name);
@@ -742,13 +752,33 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                     let mut fft_input: Vec<rustfft::num_complex::Complex<f32>> =
                         vec![rustfft::num_complex::Complex::new(0.0, 0.0); FFT_SIZE];
                     let mut buffer_pos = 0;
+                    let mut capturing = true;
+                    let mut last_emit = std::time::Instant::now();
 
                     let mut planner = rustfft::FftPlanner::<f32>::new();
                     let fft = planner.plan_fft_forward(FFT_SIZE);
 
                     let mut last_device_check = std::time::Instant::now();
                     loop {
-                        std::thread::sleep(std::time::Duration::from_millis(32));
+                        let playing = ANY_MEDIA_PLAYING.load(Ordering::Relaxed)
+                            && !CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed);
+                        // Let the audio engine rest while there is nothing to show.
+                        if playing != capturing {
+                            let changed = if playing {
+                                audio_client.Start()
+                            } else {
+                                audio_client.Stop()
+                            };
+                            if changed.is_err() {
+                                return Err("Device invalidated".into());
+                            }
+                            capturing = playing;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(if playing {
+                            32
+                        } else {
+                            200
+                        }));
 
                         if last_device_check.elapsed().as_secs() >= 2 {
                             last_device_check = std::time::Instant::now();
@@ -767,41 +797,7 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                             }
                         }
 
-                        // Skip all heavy processing if nothing is playing or a fullscreen app/game is active
-                        if !ANY_MEDIA_PLAYING.load(Ordering::Relaxed)
-                            || CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed)
-                        {
-                            // Still gotta clear the buffer to avoid lag when it starts
-                            loop {
-                                let len = match capture_client.GetNextPacketSize() {
-                                    Ok(l) => l,
-                                    Err(_) => {
-                                        return Err("Device invalidated".into());
-                                    }
-                                };
-                                if len == 0 {
-                                    break;
-                                }
-                                let mut data_ptr: *mut u8 = std::ptr::null_mut();
-                                let mut num_frames = 0u32;
-                                let mut flags = 0u32;
-                                if capture_client
-                                    .GetBuffer(
-                                        &mut data_ptr,
-                                        &mut num_frames,
-                                        &mut flags,
-                                        None,
-                                        None,
-                                    )
-                                    .is_err()
-                                {
-                                    return Err("Device invalidated".into());
-                                }
-                                let _ = capture_client.ReleaseBuffer(num_frames);
-                            }
-                            if CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed) {
-                                std::thread::sleep(std::time::Duration::from_millis(220));
-                            }
+                        if !playing {
                             continue;
                         }
 
@@ -911,12 +907,19 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                                             output[band_idx] = output[band_idx].clamp(0.18, 1.0);
                                             prev_values[band_idx] = output[band_idx];
                                         }
-                                        let _ = app_handle.emit(
-                                            "audio-visualization",
-                                            AudioVisualizationData {
-                                                frequencies: output.to_vec(),
-                                            },
-                                        );
+                                        // 25 a second look the same once the
+                                        // bars' transition smooths them.
+                                        if last_emit.elapsed()
+                                            >= std::time::Duration::from_millis(40)
+                                        {
+                                            last_emit = std::time::Instant::now();
+                                            let _ = app_handle.emit(
+                                                "audio-visualization",
+                                                AudioVisualizationData {
+                                                    frequencies: output.to_vec(),
+                                                },
+                                            );
+                                        }
                                         buffer_pos = 0;
                                     }
                                 }
@@ -936,6 +939,63 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
             // if com_initialized { CoUninitialize(); }
         }
     });
+}
+
+/// Set by Windows' media events, so playback shows at once instead of at the next poll.
+static MEDIA_CHANGED: AtomicBool = AtomicBool::new(false);
+/// Set when media sessions come or go, and the watched ones must be rebuilt.
+static MEDIA_SESSIONS_CHANGED: AtomicBool = AtomicBool::new(false);
+
+/// Media sessions being watched; stops watching when dropped.
+struct WatchedSessions(
+    Vec<(
+        windows::Media::Control::GlobalSystemMediaTransportControlsSession,
+        Option<i64>,
+        Option<i64>,
+    )>,
+);
+
+impl WatchedSessions {
+    fn new(
+        manager: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager,
+    ) -> Self {
+        use windows::Foundation::TypedEventHandler;
+        let mut watched = Vec::new();
+        if let Ok(sessions) = manager.GetSessions() {
+            for i in 0..sessions.Size().unwrap_or(0) {
+                let Ok(session) = sessions.GetAt(i) else {
+                    continue;
+                };
+                let playback = session
+                    .PlaybackInfoChanged(&TypedEventHandler::new(|_, _| {
+                        MEDIA_CHANGED.store(true, Ordering::Relaxed);
+                        Ok(())
+                    }))
+                    .ok();
+                let properties = session
+                    .MediaPropertiesChanged(&TypedEventHandler::new(|_, _| {
+                        MEDIA_CHANGED.store(true, Ordering::Relaxed);
+                        Ok(())
+                    }))
+                    .ok();
+                watched.push((session, playback, properties));
+            }
+        }
+        Self(watched)
+    }
+}
+
+impl Drop for WatchedSessions {
+    fn drop(&mut self) {
+        for (session, playback, properties) in &self.0 {
+            if let Some(token) = playback {
+                let _ = session.RemovePlaybackInfoChanged(*token);
+            }
+            if let Some(token) = properties {
+                let _ = session.RemoveMediaPropertiesChanged(*token);
+            }
+        }
+    }
 }
 
 pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
@@ -983,6 +1043,8 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                 .and_then(|op| op.join())
                 .ok();
             let mut last_processed_media = std::time::Instant::now();
+            let mut manager_watched = false;
+            let mut watched_sessions: Option<WatchedSessions> = None;
             let mut last_device_check = std::time::Instant::now();
             #[allow(clippy::type_complexity)]
             let mut last_emitted_info: Option<(
@@ -1116,7 +1178,29 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                         }
                     }
                 }
-                if last_processed_media.elapsed().as_millis() >= 2000 {
+                if let Some(ref mgr) = manager {
+                    if !manager_watched {
+                        manager_watched = true;
+                        let _ = mgr.SessionsChanged(&windows::Foundation::TypedEventHandler::new(
+                            |_, _| {
+                                MEDIA_SESSIONS_CHANGED.store(true, Ordering::Relaxed);
+                                Ok(())
+                            },
+                        ));
+                        MEDIA_SESSIONS_CHANGED.store(true, Ordering::Relaxed);
+                    }
+                    if MEDIA_SESSIONS_CHANGED.swap(false, Ordering::Relaxed) {
+                        // Stop watching the old ones first.
+                        drop(watched_sessions.take());
+                        watched_sessions = Some(WatchedSessions::new(mgr));
+                        MEDIA_CHANGED.store(true, Ordering::Relaxed);
+                    }
+                }
+                // An event bypasses the artwork cache: a new track's title can
+                // arrive before its artwork does.
+                let media_event = last_processed_media.elapsed().as_millis() >= 120
+                    && MEDIA_CHANGED.swap(false, Ordering::Relaxed);
+                if media_event || last_processed_media.elapsed().as_millis() >= 2000 {
                     last_processed_media = std::time::Instant::now();
                     let mut best_info: Option<MediaInfo> = None;
                     if let Some(ref mgr) = manager {
@@ -1148,7 +1232,10 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                                                 _,
                                             )) = last_emitted_info
                                             {
-                                                if last_title == &title && last_artist == &artist {
+                                                if !media_event
+                                                    && last_title == &title
+                                                    && last_artist == &artist
+                                                {
                                                     artwork = last_art
                                                         .as_ref()
                                                         .map(|art| vec![art.clone()]);
@@ -2512,6 +2599,88 @@ fn in_top_edge_band(cursor: windows::Win32::Foundation::POINT, scale: f64) -> bo
         && cursor.x <= (mon_x + mon_w)
 }
 
+/// The same for the bottom edge and the dock, which is wider.
+const DOCK_REVEAL_HALF_WIDTH_PX: f64 = 380.0;
+/// Half the width, in logical pixels, of the stretch of the top edge that reveals
+/// the notch: the notch's own place in the middle, with some room to aim.
+const TOP_REVEAL_HALF_WIDTH_PX: f64 = 170.0;
+
+/// True when `x` is within the revealing stretch in the middle of a monitor.
+fn in_top_reveal_span(x: i32, mon_x: i32, mon_w: i32, scale: f64) -> bool {
+    (x - (mon_x + mon_w / 2)).abs() <= (TOP_REVEAL_HALF_WIDTH_PX * scale) as i32
+}
+
+/// True where resting the cursor reveals a hidden notch.
+fn in_top_reveal_zone(cursor: windows::Win32::Foundation::POINT, scale: f64) -> bool {
+    let mon_x = MH_CACHED_MON_POS
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .map_or(0, |p| p.0);
+    let mon_w = MH_CACHED_MON_SIZE
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .map_or(1920, |s| s.0 as i32);
+    in_top_edge_band(cursor, scale) && in_top_reveal_span(cursor.x, mon_x, mon_w, scale)
+}
+
+/// Lets an edge watchdog skip ticks on which nothing can have changed: the cursor
+/// is still, no button is held, and no reveal is pending or showing. A full pass
+/// still runs regularly, as a surface can move under a resting cursor.
+#[derive(Default)]
+struct IdleTicks {
+    last: Option<(i32, i32)>,
+    skipped: u32,
+}
+
+impl IdleTicks {
+    /// Ticks in a row that may be skipped: a full pass every quarter second.
+    const MAX_SKIPPED: u32 = 5;
+
+    fn skip(&mut self, cursor: (i32, i32), busy: bool) -> bool {
+        let still = self.last.replace(cursor) == Some(cursor);
+        if still && !busy && self.skipped < Self::MAX_SKIPPED {
+            self.skipped += 1;
+            return true;
+        }
+        self.skipped = 0;
+        false
+    }
+}
+
+fn left_button_held() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 }
+}
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_middle_of_the_top_edge_reveals_the_notch() {
+        assert!(in_top_reveal_span(960, 0, 1920, 1.0));
+        assert!(in_top_reveal_span(1130, 0, 1920, 1.0));
+        assert!(!in_top_reveal_span(1131, 0, 1920, 1.0));
+        assert!(!in_top_reveal_span(5, 0, 1920, 1.0));
+        // Scaled, and on a monitor left of the origin.
+        assert!(in_top_reveal_span(-960 + 250, -1920, 1920, 1.5));
+    }
+
+    #[test]
+    fn idle_ticks_skip_only_a_resting_cursor_and_never_for_long() {
+        let mut idle = IdleTicks::default();
+        assert!(!idle.skip((1, 1), false));
+        for _ in 0..IdleTicks::MAX_SKIPPED {
+            assert!(idle.skip((1, 1), false));
+        }
+        assert!(!idle.skip((1, 1), false));
+        assert!(!idle.skip((2, 1), false));
+        assert!(!idle.skip((2, 1), true));
+    }
+}
+
 /// True once the cursor has stayed inside the top band long enough to count as
 /// a deliberate reveal. Mere contact does not arm: a pass through the top strip
 /// on the way to a maximized window's tab/title-bar controls must not peek the
@@ -2526,7 +2695,7 @@ fn top_edge_armed_for(
     now: i64,
     scale: f64,
 ) -> bool {
-    if !in_top_edge_band(cursor, scale) {
+    if !in_top_reveal_zone(cursor, scale) {
         MH_TOP_EDGE_ENTER_MS.store(0, Ordering::Relaxed);
         MH_TOP_EDGE_ARMED.store(false, Ordering::Relaxed);
         return false;
@@ -2721,6 +2890,7 @@ fn update_main_interaction(
 /// catches boundary crossings the movement-only hook misses (so the click-
 /// through flip — and its hover-clear — always happens).
 fn setup_top_edge_watchdog(app_handle: AppHandle) {
+    let mut idle = IdleTicks::default();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(TOP_EDGE_POLL_MS));
         if CAPTURE_UI_ACTIVE.load(Ordering::Relaxed) || SHUTTING_DOWN.load(Ordering::Relaxed) {
@@ -2728,6 +2898,13 @@ fn setup_top_edge_watchdog(app_handle: AppHandle) {
         }
         let mut pt = windows::Win32::Foundation::POINT::default();
         if unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt) }.is_err() {
+            continue;
+        }
+        let busy = left_button_held()
+            || NOTCH_IS_HOVERED.load(Ordering::Relaxed)
+            || MH_LAST_TOP_EDGE_HOVER.load(Ordering::Relaxed) == 1
+            || MH_TOP_EDGE_ENTER_MS.load(Ordering::Relaxed) != 0;
+        if idle.skip((pt.x, pt.y), busy) {
             continue;
         }
         let fg_fs = CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed);
@@ -2771,8 +2948,7 @@ fn dock_edge_armed_for(
         .unwrap_or((1920, 1080));
 
     let in_band = cursor.y >= (mon_y + mon_h - (BOTTOM_EDGE_BAND_PX * scale) as i32)
-        && cursor.x >= mon_x
-        && cursor.x <= (mon_x + mon_w);
+        && (cursor.x - (mon_x + mon_w / 2)).abs() <= (DOCK_REVEAL_HALF_WIDTH_PX * scale) as i32;
 
     if !in_band {
         MH_DOCK_EDGE_ENTER_MS.store(0, Ordering::Relaxed);
@@ -2967,13 +3143,27 @@ fn update_dock_interaction(
 /// pending bottom-edge dwell and catches boundary crossings the movement-only
 /// hook misses (so the click-through flip always happens).
 fn setup_dock_edge_watchdog(app_handle: AppHandle) {
+    let mut idle = IdleTicks::default();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(BOTTOM_EDGE_POLL_MS));
+        // Nothing to hit-test while the dock is turned off.
+        if !crate::utils::dock_enabled() {
+            std::thread::sleep(Duration::from_millis(300));
+            continue;
+        }
         if CAPTURE_UI_ACTIVE.load(Ordering::Relaxed) || SHUTTING_DOWN.load(Ordering::Relaxed) {
             continue;
         }
         let mut pt = windows::Win32::Foundation::POINT::default();
         if unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt) }.is_err() {
+            continue;
+        }
+        let busy = left_button_held()
+            || DOCK_IS_HOVERED.load(Ordering::Relaxed)
+            || MENU_IS_OPEN.load(Ordering::Relaxed)
+            || MH_LAST_EDGE_HOVER.load(Ordering::Relaxed) == 1
+            || MH_DOCK_EDGE_ENTER_MS.load(Ordering::Relaxed) != 0;
+        if idle.skip((pt.x, pt.y), busy) {
             continue;
         }
         let fg_fs = CURRENT_FOREGROUND_FULLSCREEN.load(Ordering::Relaxed);

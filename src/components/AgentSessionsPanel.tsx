@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AGENT_NAMES, type AgentSession } from "../agentAlerts";
 import { t, useTranslation } from "../i18n";
-import { AgentLogo, Elapsed } from "./AgentAlert";
+import { AgentLogo, Elapsed, useStalled } from "./AgentAlert";
 import "./QuickPanel.css";
 
 const ROW_HEIGHT = 40;
@@ -17,6 +17,31 @@ function statusLabel({ kind, activity }: AgentSession): string {
 	if (!kind) return t("agentActivity.idle");
 	if (kind !== "working") return t(`agentActivity.${kind}`);
 	return t(`agentActivity.${activity === "checking" ? "working" : (activity ?? "thinking")}`);
+}
+
+function SessionRow({ entry, onClick }: { entry: AgentSession; onClick: () => void }) {
+	const stalled = useStalled(entry);
+	return (
+		<button
+			type="button"
+			className={`agent-session kind-${entry.kind ?? "idle"}`}
+			onClick={onClick}
+		>
+			<AgentLogo agent={entry.agent} />
+			<span className="agent-session-text">
+				<strong>{AGENT_NAMES[entry.agent]}</strong>
+				<span>
+					{stalled ? t("agentActivity.stalled") : statusLabel(entry)} · {entry.project}
+				</span>
+			</span>
+			{entry.started !== undefined && (
+				<Elapsed
+					started={entry.started}
+					ended={entry.kind === "working" ? undefined : entry.received}
+				/>
+			)}
+		</button>
+	);
 }
 
 /** Every agent session Bloom knows of; a row goes to that session's window. */
@@ -48,26 +73,11 @@ export function AgentSessionsPanel({
 					</div>
 				)}
 				{sessions.map((entry) => (
-					<button
+					<SessionRow
 						key={`${entry.agent}:${entry.session}`}
-						type="button"
-						className={`agent-session kind-${entry.kind ?? "idle"}`}
+						entry={entry}
 						onClick={() => void onFocus(entry).then((focused) => setMissing(!focused))}
-					>
-						<AgentLogo agent={entry.agent} />
-						<span className="agent-session-text">
-							<strong>{AGENT_NAMES[entry.agent]}</strong>
-							<span>
-								{statusLabel(entry)} · {entry.project}
-							</span>
-						</span>
-						{entry.started !== undefined && (
-							<Elapsed
-								started={entry.started}
-								ended={entry.kind === "working" ? undefined : entry.received}
-							/>
-						)}
-					</button>
+					/>
 				))}
 			</div>
 		</div>

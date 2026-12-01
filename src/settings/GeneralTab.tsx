@@ -13,6 +13,7 @@ import {
 	Compass
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
+import { GreetingSetting } from "./GreetingSetting";
 import { SettingsSection } from "./SettingsSection";
 
 interface GeneralTabProps {
@@ -106,6 +107,7 @@ export function GeneralTab({
 					</label>
 				</SettingRow>
 
+				<GreetingSetting />
 				<SettingRow
 					previewId="24-hour-time"
 					icon={Clock}

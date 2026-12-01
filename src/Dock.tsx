@@ -4,7 +4,6 @@ import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "./Dock.css";
-import { EdgeSurface } from "./components/EdgeSurface";
 import { initTheme } from "./theme";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
@@ -145,15 +144,24 @@ function resolveStartIcon(startIcon: string): string {
 // Stable module-level constants so object references never change between renders,
 // preventing Framer Motion from re-triggering animations on every re-render.
 const ITEM_ENTRY_TRANSITION = {
-	opacity: { duration: 0.15, delay: 0.15 },
-	scale: { type: "spring" as const, stiffness: 400, damping: 25, delay: 0.15 }
+	opacity: { duration: 0.15 },
+	scale: { duration: 0.18, ease: "easeOut" as const }
 };
-const ITEM_INITIAL = { opacity: 0, scale: 0 };
+const ITEM_INITIAL = { opacity: 0, scale: 0.6 };
 const ITEM_ANIMATE = { opacity: 1, scale: 1 };
 const ITEM_EXIT = { opacity: 0, scale: 0 };
 
 // One dot per open window, capped at three.
-function WindowDots({ count, background }: { count: number; background?: boolean }) {
+function WindowDots({
+	count,
+	background,
+	focused
+}: {
+	count: number;
+	background?: boolean;
+	/** The window in front is one of these. */
+	focused?: boolean;
+}) {
 	useTranslation();
 	return (
 		<div
@@ -163,9 +171,10 @@ function WindowDots({ count, background }: { count: number; background?: boolean
 				background ? t("ui.dock.runningInBackground") : tCount("ui.dock.countOpenWindows", count)
 			}
 		>
-			{Array.from({ length: background ? 1 : Math.min(Math.max(count, 1), 3) }, (_, i) => (
-				<div key={i} className={`active-indicator${background ? " background-indicator" : ""}`} />
-			))}
+			<div
+				className={`active-indicator${background ? " background-indicator" : ""}${focused ? " focused" : ""}`}
+			/>
+			{!background && count > 1 && <div className="active-indicator more" />}
 		</div>
 	);
 }
@@ -193,9 +202,6 @@ const Dock = memo(function Dock() {
 	);
 	const [dockShowBackgroundApps, setDockShowBackgroundApps] = useState(
 		() => localStorage.getItem("bloom-dock-show-background-apps") !== "false"
-	);
-	const [edgeShineEnabled, setEdgeShineEnabled] = useState(
-		() => localStorage.getItem("bloom-edge-shine-enabled") !== "false"
 	);
 	const [dockIconOnly, setDockIconOnly] = useState(
 		() => localStorage.getItem("bloom-dock-icon-only") === "true"
@@ -246,6 +252,8 @@ const Dock = memo(function Dock() {
 	const [isReady, setIsReady] = useState(false);
 	const [isImpacted, setIsImpacted] = useState(false);
 	const [isExpanded, setIsExpanded] = useState(false);
+	const [focusedHwnd, setFocusedHwnd] = useState<number | null>(null);
+	const previewOpenRef = useRef(false);
 	const [startupAnimating, setStartupAnimating] = useState(false);
 	const [customIcons, setCustomIcons] = useState<Record<string, string>>({});
 	const [toast, setToast] = useState<string | null>(null);
@@ -358,6 +366,10 @@ const Dock = memo(function Dock() {
 			if (dockRef.current) {
 				const rect = dockRef.current.getBoundingClientRect();
 				const hasPreview = !!previewData;
+				// Where the bar rests, not where its slide happens to be: 8px is
+				// its margin in Dock.css. Hidden, it takes no input.
+				const restingY = Math.round(window.innerHeight - 8 - rect.height);
+				const y = isHidden || !isExpanded ? window.innerHeight + 100 : restingY;
 				const content = dockRef.current.querySelector<HTMLElement>(".dock-reorder-container");
 				const style = getComputedStyle(dockRef.current);
 				const overlap = content
@@ -371,12 +383,12 @@ const Dock = memo(function Dock() {
 				invoke("update_dock_rect", {
 					rect: {
 						x: Math.round(rect.x) - (hasPreview ? 500 : 0),
-						y: Math.round(rect.y) - (hasPreview ? 320 : 0),
+						y: y - (hasPreview ? 320 : 0),
 						width: Math.round(rect.width) + (hasPreview ? 1000 : 0),
 						height: Math.round(rect.height) + (hasPreview ? 320 : 0)
 					},
 					overlapRect: overlap
-						? { ...overlap, y: Math.round(rect.y), height: Math.round(rect.height) }
+						? { ...overlap, y: restingY, height: Math.round(rect.height) }
 						: null
 				}).catch(() => {});
 			}
@@ -418,7 +430,6 @@ const Dock = memo(function Dock() {
 			const preview = getVal("bloom-dock-preview-enabled", "true");
 			setDockPreviewEnabled(preview === "true");
 			setDockShowBackgroundApps(getVal("bloom-dock-show-background-apps") !== "false");
-			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled", "true") !== "false");
 
 			const iconOnly = getVal("bloom-dock-icon-only", "false");
 			setDockIconOnly(iconOnly === "true");
@@ -479,6 +490,10 @@ const Dock = memo(function Dock() {
 			} catch (_) {}
 		});
 
+		const unlistenFocused = listen<number>("window-focused", (event) => {
+			setFocusedHwnd(event.payload);
+		});
+
 		const unlistenOverlap = listen<boolean>("dock-overlap", (event) => {
 			setIsOverlapped(event.payload);
 		});
@@ -496,6 +511,7 @@ const Dock = memo(function Dock() {
 		});
 
 		return () => {
+			unlistenFocused.then((f) => f());
 			unlistenOverlap.then((f) => f());
 			unlistenInstalledApps.then((f) => f());
 			unlistenEdgeHover.then((f) => f());
@@ -508,7 +524,6 @@ const Dock = memo(function Dock() {
 		"bloom-dock-mode": setDockMode,
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
-		"bloom-edge-shine-enabled": setEdgeShineEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
 		"bloom-dock-adaptive": setDockAdaptive,
@@ -1226,11 +1241,12 @@ const Dock = memo(function Dock() {
 
 	useEffect(() => {
 		if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+		previewOpenRef.current = !!previewData;
 		isPreviewHoveredRef.current = false;
 		hoveredAppRef.current = hoveredApp;
 
 		if (!hoveredApp) {
-			const timer = setTimeout(() => setPreviewData(null), 100);
+			const timer = setTimeout(() => setPreviewData(null), 180);
 			return () => clearTimeout(timer);
 		}
 
@@ -1254,7 +1270,7 @@ const Dock = memo(function Dock() {
 										return { hwnd, title, image, lastFocused };
 									}
 								} catch {}
-								return null;
+								return { hwnd, title, image: "", lastFocused: 0 };
 							})
 						);
 
@@ -1276,7 +1292,7 @@ const Dock = memo(function Dock() {
 						console.error("Failed to capture thumbnails:", e);
 						setPreviewData(null);
 					}
-				}, 300);
+				}, previewOpenRef.current ? 60 : 400); // moving between previews is immediate
 			} else {
 				setPreviewData(null);
 			}
@@ -1287,18 +1303,107 @@ const Dock = memo(function Dock() {
 		};
 	}, [hoveredApp, isDragging, dockItems]);
 
+	const isFocused = (app: AppInfo) =>
+		focusedHwnd !== null &&
+		(app.hwnd === focusedHwnd || !!app.all_hwnds?.some(([hwnd]) => hwnd === focusedHwnd));
+
 	const iconVariants = {
 		idle: { y: 0, scale: 1 },
-		hover: { y: -5, scale: 1.1 },
+		hover: { y: 0, scale: 1 },
 		drag: { y: -10, scale: 1.1, opacity: 0.8 },
-		tap: { scale: 0.95 }
+		tap: { scale: 0.88 }
+	};
+
+	const iconFor = (app: AppInfo) => {
+		const isHost = isBrowserHost(app.path);
+		const cacheKey = isHost
+			? `${app.path}:${app.name.toLowerCase()}`
+			: app.hwnd
+				? `${app.path}-${app.hwnd}`
+				: app.path;
+		// As for the dock's icons: hosts share a path, so it can't identify them.
+		const allowPathFallback = !isHost || !app.is_running;
+		return (
+			customIcons[cacheKey] ||
+			(allowPathFallback && customIcons[app.path]) ||
+			iconsRef.current[dockIconKey(app, isHost)] ||
+			iconsRef.current[cacheKey] ||
+			(allowPathFallback && iconsRef.current[app.path]) ||
+			app.icon ||
+			null
+		);
+	};
+
+	const renderPreview = (app: AppInfo) => {
+		const shown =
+			dockPreviewEnabled && previewData?.id === itemKey(app) && hoveredApp === itemKey(app);
+		const icon = iconFor(app);
+		return (
+			<AnimatePresence>
+				{shown && previewData && (
+					<motion.div
+						className="preview-tooltip"
+						initial={{ opacity: 0, x: "-50%", y: 6 }}
+						animate={{ opacity: 1, x: "-50%", y: 0 }}
+						exit={{ opacity: 0, x: "-50%", y: 4, transition: { duration: 0.1 } }}
+						transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+						onMouseEnter={() => {
+							isPreviewHoveredRef.current = true;
+						}}
+						onMouseLeave={() => {
+							isPreviewHoveredRef.current = false;
+							setHoveredApp(null);
+							setPressedApp(null);
+						}}
+					>
+						{previewData.previews.map((prev, idx) => (
+							<div
+								key={prev.hwnd}
+								className={`preview-item ${prev.hwnd === focusedHwnd ? "focused" : ""}`}
+								onClick={(e) => {
+									e.stopPropagation();
+									invoke("focus_window", { hwnd: prev.hwnd });
+								}}
+							>
+								<div className="preview-header">
+									{icon && <img className="preview-icon" src={icon} alt="" draggable={false} />}
+									<span className="preview-label">{prev.title || app.name}</span>
+									<button
+										className="preview-close-btn"
+										onClick={(e) => handleClosePreview(e, prev.hwnd)}
+										title={t("dock.tooltip.closeWindow")}
+										aria-label={t("dock.tooltip.closeWindow")}
+									>
+										<svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+											<line x1="18" y1="6" x2="6" y2="18" />
+											<line x1="6" y1="6" x2="18" y2="18" />
+										</svg>
+									</button>
+								</div>
+								<div className="preview-thumb">
+									{prev.image ? (
+										<img
+											src={prev.image}
+											alt={t("dock.preview.imageAlt", { index: idx })}
+											draggable={false}
+										/>
+									) : (
+										icon && <img className="preview-thumb-icon" src={icon} alt="" draggable={false} />
+									)}
+								</div>
+							</div>
+						))}
+					</motion.div>
+				)}
+			</AnimatePresence>
+		);
 	};
 
 	const renderExtra = (extra: DockExtra) => (
 		<motion.div
 			key={extra.id}
 			layout
-			initial={{ opacity: 0, scale: 0 }}
+			initial={{ opacity: 0, scale: 0.6 }}
 			animate={{ opacity: 1, scale: 1 }}
 			exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
 			className="dock-icon-wrapper"
@@ -1347,7 +1452,6 @@ const Dock = memo(function Dock() {
 			>
 				<motion.div
 					ref={dockRef}
-					layout
 					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${isAdaptive ? "dock-adaptive" : ""}`}
 					onMouseEnter={() => setIsDockHovered(true)}
 					onMouseLeave={() => {
@@ -1355,49 +1459,25 @@ const Dock = memo(function Dock() {
 						setHoveredApp(null);
 						setPressedApp(null);
 					}}
-					initial={{
-						y: -800,
-						opacity: 1,
-						width: 34,
-						height: 34,
-						borderTopLeftRadius: 17,
-						borderTopRightRadius: 17,
-						borderBottomLeftRadius: 17,
-						borderBottomRightRadius: 17
-					}}
+					initial={{ y: 100, opacity: 0 }}
 					animate={{
-						y: !isReady ? -800 : isVisible ? (isHidden ? 100 : 0) : 150,
-						width:
-							isExpanded && !isHidden && isVisible ? (isAdaptive ? adaptiveWidth : "auto") : 34,
-						height: isExpanded && !isHidden && isVisible ? "auto" : 34,
-						borderTopLeftRadius: (isImpacted || isExpanded) && !isHidden && isVisible ? 18 : 17,
-						borderTopRightRadius: (isImpacted || isExpanded) && !isHidden && isVisible ? 18 : 17,
-						borderBottomLeftRadius: (isImpacted || isExpanded) && !isHidden && isVisible ? 0 : 17,
-						borderBottomRightRadius: (isImpacted || isExpanded) && !isHidden && isVisible ? 0 : 17,
-						opacity: isVisible ? 1 : 0,
+						y: !isReady || isHidden ? 100 : isVisible ? 0 : 150,
+						width: isAdaptive ? adaptiveWidth : "auto",
+						opacity: isReady && isExpanded && isVisible ? 1 : 0,
 						scale: scale
 					}}
 					transition={{
-						y: { type: "spring", stiffness: 400, damping: 35, mass: 0.8 },
-						width: { type: "spring", stiffness: 250, damping: 22, mass: 0.8 },
-						height: { type: "spring", stiffness: 250, damping: 22, mass: 0.8 },
-						layout: isDragging ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 25 },
-						borderTopLeftRadius: { type: "spring", stiffness: 500, damping: 30 },
-						borderTopRightRadius: { type: "spring", stiffness: 500, damping: 30 },
-						borderBottomLeftRadius: { type: "spring", stiffness: 500, damping: 30 },
-						borderBottomRightRadius: { type: "spring", stiffness: 500, damping: 30 },
-						opacity: { type: "tween", duration: 0.2 },
+						// In with a soft landing, out quickly; nothing bounces.
+						y: isHidden
+							? { duration: 0.16, ease: [0.4, 0, 1, 1] }
+							: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
+						width: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
+						opacity: { duration: 0.15 },
 						scale: { duration: 0 }
 					}}
 					style={{ originX: 0.5, originY: 1, minWidth: 34 }}
 					onContextMenu={(e) => handleContextMenu(e, null)}
 				>
-					<EdgeSurface
-						edge="bottom"
-						flares={isExpanded && !isHidden}
-						reflective={edgeShineEnabled}
-						resolutionScale={scale}
-					/>
 					<AnimatePresence>
 						{isExpanded && (
 							<motion.div
@@ -1410,11 +1490,11 @@ const Dock = memo(function Dock() {
 							>
 								{startItem && (
 									<motion.div
-										initial={{ opacity: 0, scale: 0 }}
+										initial={{ opacity: 0, scale: 0.6 }}
 										animate={{ opacity: 1, scale: 1 }}
 										transition={{
-											opacity: { duration: 0.15, delay: 0.15 },
-											scale: { type: "spring", stiffness: 400, damping: 25, delay: 0.15 }
+											opacity: { duration: 0.15 },
+											scale: { duration: 0.18, ease: "easeOut" }
 										}}
 										className="dock-icon-wrapper"
 										onContextMenu={(e) => handleContextMenu(e, startItem)}
@@ -1462,7 +1542,7 @@ const Dock = memo(function Dock() {
 								{dockTaskView && (
 									<motion.div
 										key="task-view"
-										initial={{ opacity: 0, scale: 0 }}
+										initial={{ opacity: 0, scale: 0.6 }}
 										animate={{ opacity: 1, scale: 1 }}
 										exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
 										className="dock-icon-wrapper"
@@ -1502,6 +1582,15 @@ const Dock = memo(function Dock() {
 										</motion.div>
 									</motion.div>
 								)}
+
+								{(startItem || dockTaskView) &&
+									(pinnedItems.length > 0 || unpinnedItems.length > 0) && (
+										<div
+											className="dock-app-divider"
+											role="separator"
+											aria-orientation="vertical"
+										/>
+									)}
 
 								{dockExtrasPosition === "left" && dockExtras.length > 0 && (
 									<>
@@ -1557,62 +1646,7 @@ const Dock = memo(function Dock() {
 													}
 												}}
 											>
-												<AnimatePresence>
-													{dockPreviewEnabled &&
-														previewData &&
-														previewData.id === itemKey(app) &&
-														hoveredApp === itemKey(app) && (
-															<motion.div
-																className={`preview-tooltip ${previewData.previews.length > 1 ? "multi" : ""}`}
-																initial={{ opacity: 0, y: 10, scale: 0.95 }}
-																animate={{ opacity: 1, y: 0, scale: 1 }}
-																exit={{ opacity: 0, scale: 0.95 }}
-																transition={{ duration: 0.15 }}
-																onMouseEnter={() => {
-																	isPreviewHoveredRef.current = true;
-																}}
-																onMouseLeave={() => {
-																	isPreviewHoveredRef.current = false;
-																	setHoveredApp(null);
-																	setPressedApp(null);
-																}}
-															>
-																<div className="preview-items">
-																	{previewData.previews.map((prev, idx) => (
-																		<div
-																			key={prev.hwnd}
-																			className="preview-item"
-																			onClick={(e) => { e.stopPropagation(); invoke("focus_window", { hwnd: prev.hwnd }); }}
-																		>
-																			<img
-																				src={prev.image}
-																				alt={t("dock.preview.imageAlt", { index: idx })}
-																			/>
-																			<div className="preview-label">{prev.title || app.name}</div>
-																			<button
-																				className="preview-close-btn"
-																				onClick={(e) => handleClosePreview(e, prev.hwnd)}
-																				title={t("dock.tooltip.closeWindow")}
-																			>
-																				<svg
-																					width="10"
-																					height="10"
-																					viewBox="0 0 24 24"
-																					fill="none"
-																					stroke="currentColor"
-																					strokeWidth="3"
-																					strokeLinecap="round"
-																				>
-																					<line x1="18" y1="6" x2="6" y2="18"></line>
-																					<line x1="6" y1="6" x2="18" y2="18"></line>
-																				</svg>
-																			</button>
-																		</div>
-																	))}
-																</div>
-															</motion.div>
-														)}
-												</AnimatePresence>
+												{renderPreview(app)}
 
 												{/* Fallback to text tooltip if previews are disabled, app isn't running, or preview failed to load */}
 												{(!dockPreviewEnabled ||
@@ -1685,6 +1719,7 @@ const Dock = memo(function Dock() {
 													<WindowDots
 														count={app.all_hwnds?.length ?? 1}
 														background={app.is_background}
+														focused={isFocused(app)}
 													/>
 												)}
 											</motion.div>
@@ -1706,13 +1741,13 @@ const Dock = memo(function Dock() {
 									<motion.div
 										key={itemKey(app)}
 										layout
-										initial={{ opacity: 0, scale: 0 }}
+										initial={{ opacity: 0, scale: 0.6 }}
 										animate={{
 											opacity: 1,
 											scale: 1,
 											transition: {
-												opacity: { duration: 0.15, delay: 0.15 },
-												scale: { type: "spring", stiffness: 400, damping: 25, delay: 0.15 }
+												opacity: { duration: 0.15 },
+												scale: { duration: 0.18, ease: "easeOut" }
 											}
 										}}
 										exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
@@ -1734,62 +1769,7 @@ const Dock = memo(function Dock() {
 											handleAppClick(app);
 										}}
 									>
-										<AnimatePresence>
-											{dockPreviewEnabled &&
-												previewData &&
-												previewData.id === itemKey(app) &&
-												hoveredApp === itemKey(app) && (
-													<motion.div
-														className={`preview-tooltip ${previewData.previews.length > 1 ? "multi" : ""}`}
-														initial={{ opacity: 0, y: 10, scale: 0.95 }}
-														animate={{ opacity: 1, y: 0, scale: 1 }}
-														exit={{ opacity: 0, scale: 0.95 }}
-														transition={{ duration: 0.15 }}
-														onMouseEnter={() => {
-															isPreviewHoveredRef.current = true;
-														}}
-														onMouseLeave={() => {
-															isPreviewHoveredRef.current = false;
-															setHoveredApp(null);
-															setPressedApp(null);
-														}}
-													>
-														<div className="preview-items">
-															{previewData.previews.map((prev, idx) => (
-																<div
-																	key={prev.hwnd}
-																	className="preview-item"
-																	onClick={(e) => { e.stopPropagation(); invoke("focus_window", { hwnd: prev.hwnd }); }}
-																>
-																	<img
-																		src={prev.image}
-																		alt={t("dock.preview.imageAlt", { index: idx })}
-																	/>
-																	<div className="preview-label">{prev.title || app.name}</div>
-																	<button
-																		className="preview-close-btn"
-																		onClick={(e) => handleClosePreview(e, prev.hwnd)}
-																		title={t("dock.tooltip.closeWindow")}
-																	>
-																		<svg
-																			width="10"
-																			height="10"
-																			viewBox="0 0 24 24"
-																			fill="none"
-																			stroke="currentColor"
-																			strokeWidth="3"
-																			strokeLinecap="round"
-																		>
-																			<line x1="18" y1="6" x2="6" y2="18"></line>
-																			<line x1="6" y1="6" x2="18" y2="18"></line>
-																		</svg>
-																	</button>
-																</div>
-															))}
-														</div>
-													</motion.div>
-												)}
-										</AnimatePresence>
+										{renderPreview(app)}
 										{(!dockPreviewEnabled ||
 											(dockPreviewEnabled && hoveredApp === itemKey(app) && !previewData)) && (
 											<div className="tooltip">{app.name}</div>
@@ -1855,6 +1835,7 @@ const Dock = memo(function Dock() {
 											<WindowDots
 												count={app.all_hwnds?.length ?? 1}
 												background={app.is_background}
+												focused={isFocused(app)}
 											/>
 										)}
 									</motion.div>

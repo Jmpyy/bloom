@@ -5,6 +5,7 @@ import {
 	agentAlertReducer,
 	alertHoldMs,
 	EMPTY_ALERTS,
+	nextSession,
 	type AgentAlert,
 	type AgentSession
 } from "../agentAlerts";
@@ -113,6 +114,21 @@ export function useAgentAlerts(mainWindow: boolean, blocked: boolean) {
 		if (focused && shown && shown.kind !== "working") dispatch({ type: "dismiss", entry: shown });
 		return focused;
 	};
+	const lastJump = useRef<string | null>(null);
+	const jump = useRef(() => {});
+	jump.current = () => {
+		const next = nextSession(sessions, lastJump.current);
+		if (!next) return;
+		lastJump.current = `${next.agent}:${next.session}`;
+		void focus(next);
+	};
+	useEffect(() => {
+		if (!mainWindow) return;
+		const unlisten = listen("agent-hotkey", () => jump.current());
+		return () => {
+			void unlisten.then((fn) => fn());
+		};
+	}, [mainWindow]);
 	return {
 		sessions,
 		focus,

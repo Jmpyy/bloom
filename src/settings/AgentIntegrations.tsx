@@ -288,7 +288,7 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 				{t("agentIntegrations.configurationNote")}
 			</p>
 			<p className="agent-integration-note">
-				{t("agentIntegrations.activityOverview")}
+				{t("agentIntegrations.activityOverview")} {t("agentIntegrations.hotkeyNote")}
 			</p>
 			{message && (
 				<p className="agent-integration-message" role="status">

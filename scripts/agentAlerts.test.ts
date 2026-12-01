@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
+import { accentFromPixels } from "../src/albumAccent";
+import { greetingFor } from "../src/greeting";
 import {
 	agentAlertReducer as reduce,
 	EMPTY_ALERTS,
 	AGENT_ACTIVITIES,
 	agentActivityWidth,
 	alertHoldMs,
+	nextSession,
+	stalledAfterMs,
 	formatAgentElapsed,
 	type AgentAlert,
 	type AlertState
@@ -210,4 +214,34 @@ test("dismissing an outdated entry leaves the session's newer state alone", () =
 	const ready = receive(EMPTY_ALERTS, "s1", "ready", 1000);
 	const working = receive(ready, "s1", "working", 2000);
 	expect(reduce(working, { type: "dismiss", entry: ready.entries[0] })).toBe(working);
+});
+
+test("the hotkey goes to whoever needs the user, then cycles through sessions", () => {
+	const s = (session: string, kind?: AgentAlert["kind"]) => ({ ...alert(session), kind });
+	expect(nextSession([s("a", "working"), s("b", "ready"), s("c", "attention")], null)?.session).toBe("c");
+	const idle = [s("b"), s("a", "working")];
+	expect(nextSession(idle, null)?.session).toBe("a");
+	expect(nextSession(idle, "claude:a")?.session).toBe("b");
+	expect(nextSession(idle, "claude:b")?.session).toBe("a");
+	expect(nextSession([s("bloom-preview", "ready")], null)).toBeNull();
+});
+
+test("only working sessions can look stuck, and commands get longer", () => {
+	expect(stalledAfterMs({ kind: "ready" })).toBeNull();
+	expect(stalledAfterMs({ kind: "working", activity: "thinking" })).toBe(300_000);
+	expect(stalledAfterMs({ kind: "working", activity: "running" })).toBe(900_000);
+});
+
+test("greetings follow the time of day", () => {
+	expect([4, 5, 11, 12, 19, 20].map(greetingFor)).toEqual([
+		"night", "morning", "morning", "afternoon", "afternoon", "night"
+	]);
+});
+
+test("the album accent follows vivid pixels, stays readable and skips grey art", () => {
+	const pixels = (...colors: number[][]) => colors.flatMap((c) => [...c, 255]);
+	expect(accentFromPixels(pixels([80, 80, 80], [200, 200, 200]))).toBeNull();
+	const [r, g, b] = accentFromPixels(pixels([120, 0, 0], [90, 90, 90]))!.match(/\d+/g)!.map(Number);
+	expect(r).toBeGreaterThan(g);
+	expect(0.2126 * r + 0.7152 * g + 0.0722 * b).toBeGreaterThan(145);
 });

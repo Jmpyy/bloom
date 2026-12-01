@@ -763,6 +763,7 @@
 		"previewLabel": "Vista previa de notificaciones de agente",
 		"previewAgent": "Agente de vista previa",
 		"previewEvent": "Evento de vista previa",
+		"hotkeyNote": "Ctrl+Alt+J te lleva a la sesión que te necesita, o a la siguiente.",
 		"test": "Probar en Isla",
 		"connectGroup": "Conectá tus agentes",
 		"updateOpenCode": "Actualizar para soporte de OpenCode 2",
@@ -807,6 +808,7 @@
 		"resolved": "Reanudado",
 		"stopped": "Detenido",
 		"sessions": "Sesiones de IA",
+		"stalled": "Sin actividad reciente",
 		"idle": "Inactivo",
 		"noSessions": "No hay sesiones activas",
 		"windowNotFound": "No se pudo cambiar a esa ventana",
@@ -839,5 +841,12 @@
 		"systemDesc": "Carga, batería baja y actualizaciones",
 		"interface": "Interfaz",
 		"interfaceDesc": "Toques, abrir paneles y soltar archivos"
+	},
+	"greeting": {
+		"morning": "Buenos días",
+		"afternoon": "Buenas tardes",
+		"night": "Buenas noches",
+		"setting": "Saludo",
+		"settingDesc": "Saludar en la isla al iniciar sesión"
 	}
 }

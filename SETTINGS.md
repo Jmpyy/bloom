@@ -13,7 +13,14 @@ activity animates even if Windows animation effects are off.
 `bloom-sounds-interface` (default `"true"`) select which play. The timer's chime keeps
 its own `bloom-timer-sound-enabled`.
 
+## Greeting
+
+`bloom-greeting-enabled` (default `"true"`) greets in the island once per sign-in.
+
 ## Agent alerts
+
+`bloom-agent-hotkey-enabled` (default `"true"`, read at launch) registers Ctrl+Alt+J, which
+goes to the agent session that needs you, or to the next one.
 
 `bloom-agent-alerts-enabled` is a string boolean, default `"true"`, controlling
 Claude Code, Codex and OpenCode live activities and notch notifications. Each agent must also be

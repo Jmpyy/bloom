@@ -65,7 +65,7 @@ fn is_stale(order: &mut HashMap<String, u64>, session: &str, at: u64) -> bool {
 /// The agent process (Claude Code, Codex, OpenCode) a session's events come
 /// from. When it exits the session is over, even if its exit hook never ran:
 /// agents end hooks early on shutdown, and a crash or closed terminal sends nothing.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 struct Owner {
     pid: u32,
     /// Process creation time (Unix ms); tells a reused process ID apart.
@@ -148,6 +148,66 @@ fn track_owner(
     stopped.at = None;
     owners.insert(key, (stopped, owner));
     true
+}
+
+/// Tracked sessions as saved across Bloom restarts, in a stable order.
+fn save_owners(owners: &HashMap<String, (AgentAlert, Owner)>) -> Vec<u8> {
+    let mut list: Vec<_> = owners.iter().collect();
+    list.sort_by_key(|(key, _)| *key);
+    let list: Vec<_> = list.into_iter().map(|(_, value)| value).collect();
+    serde_json::to_vec(&list).unwrap_or_default()
+}
+
+/// Saved sessions whose agent is still running. A damaged file restores none.
+fn restore_owners(
+    bytes: &[u8],
+    alive: impl Fn(Owner) -> bool,
+) -> HashMap<String, (AgentAlert, Owner)> {
+    serde_json::from_slice::<Vec<(AgentAlert, Owner)>>(bytes)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(mut alert, owner)| {
+            alert.validate().ok()?;
+            let key = format!("{}:{}", alert.agent, alert.session);
+            (alert.kind == "stopped" && alive(owner)).then_some((key, (alert, owner)))
+        })
+        .take(256)
+        .collect()
+}
+
+/// When the user's desktop shell started (Unix ms): about when they signed in.
+/// Unlike the system's uptime, this also resets with Windows Fast Startup.
+#[tauri::command]
+pub fn sign_in_time() -> Option<u64> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(GetShellWindow(), Some(&mut pid)) };
+    process_started(pid)
+}
+
+/// Ctrl+Alt+J goes to the agent session that needs the user, or the next one.
+fn setup_hotkey(app: tauri::AppHandle) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
+    if crate::utils::get_setting_str(&app, "bloom-agent-hotkey-enabled").as_deref() == Some("false")
+    {
+        return;
+    }
+    std::thread::spawn(move || unsafe {
+        let modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+        if let Err(error) = RegisterHotKey(None, 1, modifiers, u32::from(b'J')) {
+            eprintln!("Agent hotkey is unavailable: {error}");
+            return;
+        }
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            if message.message == WM_HOTKEY {
+                let _ = app.emit_to("main", "agent-hotkey", ());
+            }
+        }
+    });
 }
 
 /// Removes sessions whose agent process has exited and returns a "stopped"
@@ -1206,6 +1266,15 @@ pub fn setup(app: &tauri::AppHandle) {
     };
     match start() {
         Ok((listener, token)) => {
+            setup_hotkey(app.clone());
+            let saved_path = bridge_dir(app).map(|dir| dir.join("sessions.json")).ok();
+            let mut saved = saved_path
+                .as_ref()
+                .and_then(|path| std::fs::read(path).ok())
+                .unwrap_or_default();
+            if let Ok(mut owners) = OWNERS.lock() {
+                *owners = Some(restore_owners(&saved, process_alive));
+            }
             let watcher = app.clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(3));
@@ -1213,6 +1282,15 @@ pub fn setup(app: &tauri::AppHandle) {
                     |_| Vec::new(),
                     |mut owners| take_ended(owners.get_or_insert_with(HashMap::new), process_alive),
                 );
+                let current = OWNERS.lock().ok().and_then(|owners| {
+                    let owners = owners.as_ref()?;
+                    Some(save_owners(owners))
+                });
+                if let (Some(path), Some(current)) = (&saved_path, current) {
+                    if current != saved && save(path, &current).is_ok() {
+                        saved = current;
+                    }
+                }
                 for alert in ended {
                     let _ = watcher.emit_to("main", "agent-alert", alert);
                 }
@@ -1401,6 +1479,28 @@ mod tests {
         assert_eq!(pick_window(&[30, 20, 10], &windows, "bloom"), Some(3));
         assert_eq!(pick_window(&[30, 20, 10], &windows, "missing"), Some(2));
         assert_eq!(pick_window(&[40], &windows, "bloom"), None);
+    }
+    #[test]
+    fn saved_sessions_survive_a_restart_while_their_agent_runs() {
+        let (a, b) = (
+            Owner {
+                pid: 100,
+                started: 1,
+            },
+            Owner {
+                pid: 200,
+                started: 2,
+            },
+        );
+        let mut owners = HashMap::new();
+        track_owner(&mut owners, &alert("s1", "working"), Some(a));
+        track_owner(&mut owners, &alert("s2", "ready"), Some(b));
+        let bytes = save_owners(&owners);
+        let restored = restore_owners(&bytes, |owner| owner == a);
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored["claude:s1"].1, a);
+        assert_eq!(save_owners(&restore_owners(&bytes, |_| true)), bytes);
+        assert!(restore_owners(b"damaged", |_| true).is_empty());
     }
     #[test]
     fn tab_is_only_picked_when_its_title_is_unique() {

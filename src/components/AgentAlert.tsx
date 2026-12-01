@@ -4,6 +4,7 @@ import {
 	agentActivityWidth,
 	AGENT_NAMES,
 	finishWeight,
+	stalledAfterMs,
 	formatAgentElapsed,
 	type Agent,
 	type AgentAlert as Alert
@@ -49,6 +50,25 @@ export function Elapsed({ started, ended }: { started: number; ended?: number })
 	);
 }
 
+/** True once a working session has gone quiet for too long. */
+export function useStalled(alert: { kind?: string; activity?: string; received?: number }) {
+	const { kind, activity, received } = alert;
+	const limit = stalledAfterMs({ kind, activity });
+	const [stalled, setStalled] = useState(false);
+	useEffect(() => {
+		if (limit === null || received === undefined) {
+			setStalled(false);
+			return;
+		}
+		const remaining = received + limit - Date.now();
+		setStalled(remaining <= 0);
+		if (remaining <= 0) return;
+		const timer = setTimeout(() => setStalled(true), remaining);
+		return () => clearTimeout(timer);
+	}, [limit, received]);
+	return stalled;
+}
+
 export function AgentAlert({
 	alert,
 	onWidthChange,
@@ -64,6 +84,7 @@ export function AgentAlert({
 	useTranslation();
 	const isPresent = useIsPresent();
 	const containerRef = useRef<HTMLDivElement>(null);
+	const stalled = useStalled(alert);
 	const [alwaysAnimate, setAlwaysAnimate] = useState(
 		() => localStorage.getItem("bloom-agent-always-animate") === "true"
 	);
@@ -76,28 +97,27 @@ export function AgentAlert({
 		// While labels cross-fade the outgoing one comes first; fit the new one.
 		const status = [...container.querySelectorAll<HTMLElement>(".agent-activity-status")].slice(-1)[0];
 		const elapsed = container.querySelector<HTMLElement>(".agent-trailing");
-		const name = container.querySelector<HTMLElement>(".agent-name");
 		if (!status || !elapsed) return;
 		const measure = () =>
 			onWidthChange(
 				agentActivityWidth(
-					status.scrollWidth +
-						(name ? name.offsetWidth + 8 : 0),
+					status.scrollWidth,
 					elapsed.offsetWidth
 				)
 			);
 		const observer = new ResizeObserver(measure);
 		observer.observe(status);
 		observer.observe(elapsed);
-		if (name) observer.observe(name);
 		measure();
 		return () => observer.disconnect();
-	}, [onWidthChange, alert.kind, alert.activity, alert.agent]);
+	}, [onWidthChange, alert.kind, alert.activity, stalled]);
 	const systemReducedMotion = useReducedMotion();
 	const reducedMotion = systemReducedMotion && !alwaysAnimate;
 	const [fallbackStart] = useState(Date.now);
 	const working = alert.kind === "working";
-	const label = working
+	const label = stalled
+		? t("agentActivity.stalled")
+		: working
 		? t(`agentActivity.${alert.activity === "checking" ? "working" : (alert.activity ?? "thinking")}`)
 		: t(`agentActivity.${alert.kind}`);
 	const description = t("agentActivity.description", {
@@ -108,7 +128,7 @@ export function AgentAlert({
 	return (
 		<motion.div
 			ref={containerRef}
-			className={`agent-alert agent-tone-${alert.agent} kind-${alert.kind}${reducedMotion ? " reduce-motion" : ""}`}
+			className={`agent-alert agent-tone-${alert.agent} kind-${alert.kind}${stalled ? " is-stalled" : ""}${reducedMotion ? " reduce-motion" : ""}`}
 			data-finish={
 				alert.kind === "ready" ? finishWeight(alert.started, alert.received) : undefined
 			}
@@ -125,13 +145,10 @@ export function AgentAlert({
 		>
 			<div className="agent-activity-label">
 				<div className="agent-glow">
-					<div className={`agent-logo-wrap${working ? " is-working" : ""}`}>
+					<div className={`agent-logo-wrap${working && !stalled ? " is-working" : ""}`}>
 						<AgentLogo agent={alert.agent} />
 					</div>
 				</div>
-				<span className="agent-name" aria-hidden="true">
-					{AGENT_NAMES[alert.agent]}
-				</span>
 				<div className="agent-status-slot">
 					<AnimatePresence mode="popLayout" initial={false}>
 						<motion.span
