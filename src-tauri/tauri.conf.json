@@ -97,17 +97,17 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ipc: http://ipc.localhost https://api.open-meteo.com https://geocoding-api.open-meteo.com https://ipapi.co http://ip-api.com https://bloom.sehaz.space"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ipc: http://ipc.localhost https://api.open-meteo.com https://geocoding-api.open-meteo.com https://ipapi.co http://ip-api.com"
     }
   },
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": false,
     "targets": ["msi"],
-    "publisher": "Sehajveer Singh",
-    "copyright": "Copyright © 2026 Sehajveer Singh",
+    "publisher": "Jmpyy",
+    "copyright": "Copyright © 2026 Sehajveer Singh. Fork changes © 2026 Jmpyy.",
     "category": "Utility",
-    "shortDescription": "A notch and dock for Windows",
+    "shortDescription": "Bloom (Jmpyy fork): a notch and dock for Windows",
     "longDescription": "Bloom replaces the Windows taskbar with a dock and adds a notch for media, quick controls and status.",
     "windows": {
       "webviewInstallMode": {

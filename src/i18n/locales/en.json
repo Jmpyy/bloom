@@ -854,5 +854,12 @@
 		"night": "Good evening",
 		"setting": "Greeting",
 		"settingDesc": "Say hello in the island after you sign in"
+	},
+	"fork": {
+		"name": "Fork by Jmpyy",
+		"downloads": "Downloads",
+		"downloadsDesc": "New versions are installed by hand",
+		"source": "Source Code",
+		"sourceDesc": "Free software under the GPLv3"
 	}
 }

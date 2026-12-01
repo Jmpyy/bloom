@@ -1031,3 +1031,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `greeting.night` | Good evening |
 | `greeting.setting` | Greeting |
 | `greeting.settingDesc` | Say hello in the island after you sign in |
+
+## Fork
+
+| Reference key | English text |
+| --- | --- |
+| `fork.name` | Fork by Jmpyy |
+| `fork.downloads` | Downloads |
+| `fork.downloadsDesc` | New versions are installed by hand |
+| `fork.source` | Source Code |
+| `fork.sourceDesc` | Free software under the GPLv3 |

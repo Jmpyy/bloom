@@ -19,6 +19,13 @@
 
 ---
 
+> **This is an unofficial fork by [Jmpyy](https://github.com/Jmpyy/bloom)** of
+> [Bloom](https://github.com/SehajveerSingh2005/bloom) by Sehajveer Singh. It is not made or
+> supported by the original author: report its problems
+> [here](https://github.com/Jmpyy/bloom/issues). It replaces the official Bloom if you install it.
+>
+> **Español:** fork no oficial de Bloom. Descárgalo en [Releases](https://github.com/Jmpyy/bloom/releases).
+
 Bloom makes your Windows desktop feel alive.
 
 Every transition is a physics simulation.
@@ -147,39 +154,23 @@ It's fast because it has to be.
 
 ---
 
-## 🛡️ Microsoft Defender
+## Windows SmartScreen
 
-Some users may see a Microsoft Defender warning when installing Bloom.
+This fork's installer is **not signed**, so Windows may warn before running it. Check its
+SHA-256 against the one in the release notes, or build it yourself:
 
-The executable was submitted directly to Microsoft for analysis. Microsoft reviewed the file and confirmed that it **does not meet their criteria for malware or potentially unwanted applications**, and **the detection has been removed**.
-
-<p align="center">
-  <img width="800" alt="Microsoft Security Intelligence" src="https://github.com/user-attachments/assets/67ddddde-9c68-4338-a0f2-c5645e416514" />
-</p>
-
-<details>
-<summary>Still seeing the detection?</summary>
-
-Your system may still have the previous Defender signature cached. Microsoft recommends updating your Defender security intelligence.
-
-Open **Command Prompt as Administrator** and run:
-
-```cmd
-cd "C:\Program Files\Windows Defender"
-MpCmdRun.exe -removedefinitions -dynamicsignatures
-MpCmdRun.exe -SignatureUpdate
+```powershell
+Get-FileHash .\bloom.msi
 ```
-
-</details>
 
 ## Get It Running
 
-**Download** the latest build from [Releases](https://github.com/SehajveerSingh2005/bloom/releases/latest).
+**Download** the latest build from [Releases](https://github.com/Jmpyy/bloom/releases).
 
 Or build from source:
 
 ```bash
-git clone https://github.com/SehajveerSingh2005/bloom.git
+git clone -b feat/windows-desktop-agents https://github.com/Jmpyy/bloom.git
 cd bloom
 bun install
 bun run tauri dev
@@ -200,7 +191,7 @@ Want to just say it's cool? A star goes a long way.
 
 Bloom runs on spring physics. I run on coffee.
 
-[Buy me a coffee ↗](https://buymeacoffee.com/sehaz)
+Support the original author: [Buy them a coffee ↗](https://buymeacoffee.com/sehaz)
 
 Licensed under [GPLv3](LICENSE).
 

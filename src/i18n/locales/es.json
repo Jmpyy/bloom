@@ -854,5 +854,12 @@
 		"night": "Buenas noches",
 		"setting": "Saludo",
 		"settingDesc": "Saludar en la isla al iniciar sesión"
+	},
+	"fork": {
+		"name": "Fork de Jmpyy",
+		"downloads": "Descargas",
+		"downloadsDesc": "Las versiones nuevas se instalan a mano",
+		"source": "Código fuente",
+		"sourceDesc": "Software libre con licencia GPLv3"
 	}
 }
