@@ -248,6 +248,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dialogs.exportTitle` | Export Bloom Settings |
 | `settings.dialogs.importTitle` | Import Bloom Settings |
 
+## Dock → Close
+
+| Reference key | English text |
+| --- | --- |
+| `dock.close.force` | Force Quit |
+| `dock.close.confirm` | Unsaved work is lost. Quit? |
+| `dock.close.elevated` | This app runs as administrator, so Bloom can’t close it. |
+| `dock.close.shared` | Windows shares this process with other apps, so it can’t be force quit. |
+
 ## Dock → Tray
 
 | Reference key | English text |

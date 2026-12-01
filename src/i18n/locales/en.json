@@ -194,6 +194,12 @@
 		}
 	},
 	"dock": {
+		"close": {
+			"force": "Force Quit",
+			"confirm": "Unsaved work is lost. Quit?",
+			"elevated": "This app runs as administrator, so Bloom can’t close it.",
+			"shared": "Windows shares this process with other apps, so it can’t be force quit."
+		},
 		"tray": {
 			"title": "Background apps",
 			"empty": "No background apps",

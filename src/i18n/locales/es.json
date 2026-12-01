@@ -194,6 +194,12 @@
 		}
 	},
 	"dock": {
+		"close": {
+			"force": "Forzar cierre",
+			"confirm": "Se pierde lo no guardado. ¿Cerrar?",
+			"elevated": "Esta app corre como administrador y Bloom no puede cerrarla.",
+			"shared": "Windows comparte este proceso con otras apps y no se puede forzar."
+		},
 		"tray": {
 			"title": "Apps en segundo plano",
 			"empty": "No hay apps en segundo plano",

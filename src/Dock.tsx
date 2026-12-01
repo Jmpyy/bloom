@@ -741,6 +741,15 @@ const Dock = memo(function Dock() {
 		}
 	};
 
+	const showCloseError = (error: unknown) =>
+		showActionError(
+			error === "elevated"
+				? t("dock.close.elevated")
+				: error === "shared"
+					? t("dock.close.shared")
+					: error
+		);
+
 	const handleClosePreview = async (e: React.MouseEvent, hwnd: number) => {
 		e.stopPropagation();
 		try {
@@ -756,6 +765,7 @@ const Dock = memo(function Dock() {
 			});
 		} catch (err) {
 			console.error("Failed to close window:", err);
+			showCloseError(err);
 		}
 	};
 
@@ -925,6 +935,8 @@ const Dock = memo(function Dock() {
 	// Measured before paint: the menu's height depends on which items it shows,
 	// so it opens just above the cursor and stays inside the dock window.
 	// Positions are in visual pixels; the menu's CSS zoom scales left/top.
+	const [confirmForce, setConfirmForce] = useState(false);
+	useEffect(() => setConfirmForce(false), [contextMenu]);
 	const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
 	useLayoutEffect(() => {
 		if (!contextMenu || !menuRef.current) {
@@ -2220,8 +2232,10 @@ const Dock = memo(function Dock() {
 											const app = contextMenu.app;
 											const hwnds =
 												app?.all_hwnds?.map(([hwnd]) => hwnd) ?? (app?.hwnd ? [app.hwnd] : []);
-											await Promise.all(hwnds.map((hwnd) => invoke("close_window", { hwnd })));
 											closeMenu();
+											await Promise.all(
+												hwnds.map((hwnd) => invoke("close_window", { hwnd }))
+											).catch(showCloseError);
 										}}
 									>
 										{t("ui.dock.close")}{" "}
@@ -2229,6 +2243,25 @@ const Dock = memo(function Dock() {
 											? t("ui.dock.allWindows")
 											: t("ui.dock.window")}
 									</div>
+									{contextMenu.app.path !== "start" && !isBrowserHost(contextMenu.app.path) && (
+										<div
+											className="menu-item quit"
+											onClick={async () => {
+												// Asks once: unsaved work in the app is lost.
+												if (!confirmForce) {
+													setConfirmForce(true);
+													return;
+												}
+												const app = contextMenu.app;
+												const hwnds =
+													app?.all_hwnds?.map(([hwnd]) => hwnd) ?? (app?.hwnd ? [app.hwnd] : []);
+												closeMenu();
+												await invoke("force_quit_windows", { hwnds }).catch(showCloseError);
+											}}
+										>
+											{confirmForce ? t("dock.close.confirm") : t("dock.close.force")}
+										</div>
+									)}
 								</>
 							)}
 						</>

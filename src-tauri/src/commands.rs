@@ -3307,19 +3307,91 @@ pub async fn restart_bloom(handle: AppHandle) {
 }
 
 #[tauri::command]
-pub async fn close_window(hwnd: isize) {
+pub async fn close_window(hwnd: isize) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || unsafe {
-        use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            IsWindow, PostMessageW, SC_CLOSE, WM_SYSCOMMAND,
+        };
         let hwnd = HWND(hwnd as *mut _);
-        let _ = PostMessageW(
+        if !IsWindow(Some(hwnd)).as_bool() {
+            return Ok(());
+        }
+        // What the taskbar sends; some apps ignore a bare WM_CLOSE. Windows
+        // refuses it for a window with more privileges than Bloom.
+        PostMessageW(
             Some(hwnd),
-            WM_CLOSE,
-            windows::Win32::Foundation::WPARAM(0),
-            windows::Win32::Foundation::LPARAM(0),
-        );
+            WM_SYSCOMMAND,
+            WPARAM(SC_CLOSE as usize),
+            LPARAM(0),
+        )
+        .map_err(|_| "elevated".to_string())
     })
     .await
-    .unwrap_or_default();
+    .map_err(|e| e.to_string())?
+}
+
+/// Processes that host other apps' windows or the shell; ending them would close
+/// much more than the app that was asked for.
+fn is_shared_host(exe: &str) -> bool {
+    let name = exe.rsplit('\\').next().unwrap_or(exe).to_ascii_lowercase();
+    [
+        "explorer.exe",
+        "applicationframehost.exe",
+        "svchost.exe",
+        "dwm.exe",
+        "csrss.exe",
+        "winlogon.exe",
+        "sihost.exe",
+        "shellexperiencehost.exe",
+        "startmenuexperiencehost.exe",
+        "searchhost.exe",
+        "textinputhost.exe",
+        "bloom.exe",
+    ]
+    .contains(&name.as_str())
+}
+
+/// Ends the processes that own these windows, without letting them save. For apps
+/// that keep running in the background when closed.
+#[tauri::command]
+pub async fn force_quit_windows(hwnds: Vec<isize>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+        let mut pids: Vec<u32> = Vec::new();
+        for hwnd in hwnds {
+            let mut pid = 0;
+            GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid));
+            if pid > 4 && pid != std::process::id() && !pids.contains(&pid) {
+                pids.push(pid);
+            }
+        }
+        for pid in pids {
+            let path = process_image_path(pid).ok_or("elevated")?;
+            if is_shared_host(&path) {
+                return Err("shared".into());
+            }
+            let process = OpenProcess(PROCESS_TERMINATE, false, pid).map_err(|_| "elevated")?;
+            let ended = TerminateProcess(process, 1);
+            let _ = CloseHandle(process);
+            ended.map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod close_tests {
+    #[test]
+    fn shared_hosts_are_never_force_quit() {
+        assert!(super::is_shared_host(r"C:\Windows\Explorer.EXE"));
+        assert!(super::is_shared_host("ApplicationFrameHost.exe"));
+        assert!(!super::is_shared_host(r"C:\Apps\Discord.exe"));
+    }
 }
 
 fn re_register_appbars(app: &AppHandle, settings: &HashMap<String, serde_json::Value>) {
