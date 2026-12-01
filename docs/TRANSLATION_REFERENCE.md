@@ -53,8 +53,16 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.tabs.notch` | Notch |
 | `settings.tabs.dock` | Dock |
 | `settings.tabs.overlays` | Overlays |
+| `settings.tabs.sounds` | Sounds |
 | `settings.tabs.integrations` | Integrations |
 | `settings.tabs.about` | About |
+
+## Settings → Sections
+
+| Reference key | English text |
+| --- | --- |
+| `settings.sections.dockApps` | App options |
+| `settings.sections.startIcon` | Start icon |
 
 ## Settings → Groups
 
@@ -86,7 +94,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.general.time24h` | 24-Hour Time |
 | `settings.general.time24hDesc` | Use 24-hour clock format |
 | `settings.general.desktopMode` | Desktop PC Mode |
-| `settings.general.desktopModeDesc` | Replace laptop controls (Wi-Fi, Bluetooth, Brightness, Battery) with Microphone and OBS controls |
+| `settings.general.desktopModeDesc` | Replace laptop controls (Wi-Fi, Bluetooth, Brightness, Battery) with Mic, App Mixer, Screenshot and OBS controls |
 | `settings.general.excludeFromCapture` | Hide from OBS / Screen Capture |
 | `settings.general.excludeFromCaptureDesc` | Keep Bloom overlays invisible in OBS Display Capture and screen shares |
 | `settings.general.lowBattery` | Low Battery Alert |
@@ -368,6 +376,26 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.obsHint` | Toggle hiding Bloom overlays from OBS Display Capture and screen shares |
 | `notch.commandCenter.soundSettings` | Sound |
 | `notch.commandCenter.openSoundSettings` | Open Windows Sound settings |
+| `notch.commandCenter.appMixer` | App Mixer |
+| `notch.commandCenter.appMixerHint` | Left-click for per-app volume mixer, Right-click for Windows Sound settings |
+| `notch.commandCenter.refreshMixer` | Refresh audio apps |
+| `notch.commandCenter.noAudioApps` | No active audio |
+| `notch.commandCenter.audioApps_one` | {{count}} app |
+| `notch.commandCenter.audioApps_other` | {{count}} apps |
+| `notch.commandCenter.screenshot` | Screenshot |
+| `notch.commandCenter.screenshotAction` | Snip screen |
+| `notch.commandCenter.screenshotHint` | Capture screen with Windows Snipping Tool |
+| `notch.commandCenter.lockScreen` | Lock PC |
+| `notch.commandCenter.actionNotifications` | Alerts |
+| `notch.commandCenter.actionSettings` | Settings |
+| `notch.commandCenter.actionMore` | More |
+| `notch.commandCenter.actionBack` | Back |
+| `notch.commandCenter.actionRestart` | Restart |
+| `notch.commandCenter.actionLock` | Lock |
+| `notch.commandCenter.actionTasks` | Tasks |
+| `notch.commandCenter.actionFocus` | Focus |
+| `notch.commandCenter.actionTray` | Tray |
+| `notch.commandCenter.actionSaver` | Saver |
 
 ## Weather → Conditions
 
@@ -892,9 +920,6 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentIntegrations.title` | Notch Notifications |
 | `agentIntegrations.description` | A live activity while your agent works, with alerts when it needs you |
 | `agentIntegrations.toggleLabel` | Agent notch notifications |
-| `agentIntegrations.mascotTitle` | Animated Companion |
-| `agentIntegrations.companionDescription` | A small companion that reflects what your AI is doing |
-| `agentIntegrations.mascotToggleLabel` | Animated AI companion mascot |
 | `agentIntegrations.alwaysAnimateTitle` | Always Animate AI Activity |
 | `agentIntegrations.alwaysAnimateDescription` | Play AI animations even when Windows animation effects are off |
 | `agentIntegrations.previewLabel` | Agent notification preview |
@@ -966,3 +991,22 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `integrations.calendarsDescription` | Bring your schedule into Bloom. |
 | `integrations.calendarPlanned` | Calendar connections are planned for a future update. |
 | `integrations.planned` | Planned |
+
+## Sounds
+
+| Reference key | English text |
+| --- | --- |
+| `sounds.group` | Sounds |
+| `sounds.enabled` | Bloom Sounds |
+| `sounds.enabledDesc` | Soft sounds for alerts and actions |
+| `sounds.saveFailed` | Couldn’t save this change |
+| `sounds.volume` | Sound Volume |
+| `sounds.volumeDesc` | {{percent}}% |
+| `sounds.agents` | AI Agents |
+| `sounds.agentsDesc` | Response ready, needs attention and errors |
+| `sounds.devices` | Devices |
+| `sounds.devicesDesc` | When a device connects or disconnects |
+| `sounds.system` | System |
+| `sounds.systemDesc` | Charging, low battery and updates |
+| `sounds.interface` | Interface |
+| `sounds.interfaceDesc` | Taps, opening panels and dropping files |

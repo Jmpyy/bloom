@@ -10,7 +10,6 @@ import {
 } from "../agentAlerts";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { t, tCount, useTranslation } from "../i18n";
-import { AgentMascot, moodForAlert } from "./AgentMascot";
 import "./AgentAlert.css";
 
 // Fixed asset paths: logo URLs are never built from an agent value, which can
@@ -54,32 +53,23 @@ export function AgentAlert({
 	alert,
 	onWidthChange,
 	others = [],
-	onShowAll,
-	mascotEnabled: mascotProp
+	onShowAll
 }: {
 	alert: Alert & { started?: number; received?: number };
 	onWidthChange?: (width: number) => void;
 	/** Sessions besides this one, and how to list them all. */
 	others?: Agent[];
 	onShowAll?: () => void;
-	mascotEnabled?: boolean;
 }) {
 	useTranslation();
 	const isPresent = useIsPresent();
 	const containerRef = useRef<HTMLDivElement>(null);
-	const [mascotSetting, setMascotSetting] = useState(
-		() => localStorage.getItem("bloom-agent-mascot-enabled") !== "false"
-	);
-	useSettingsSync({
-		"bloom-agent-mascot-enabled": { set: setMascotSetting, defaultValue: true }
-	});
 	const [alwaysAnimate, setAlwaysAnimate] = useState(
 		() => localStorage.getItem("bloom-agent-always-animate") === "true"
 	);
 	useSettingsSync({
 		"bloom-agent-always-animate": { set: setAlwaysAnimate, defaultValue: false }
 	});
-	const useMascot = mascotProp ?? mascotSetting;
 	useLayoutEffect(() => {
 		const container = containerRef.current;
 		if (!container || !onWidthChange) return;
@@ -92,8 +82,7 @@ export function AgentAlert({
 			onWidthChange(
 				agentActivityWidth(
 					status.scrollWidth +
-						(name ? name.offsetWidth + 8 : 0) +
-						(useMascot ? 6 : 0),
+						(name ? name.offsetWidth + 8 : 0),
 					elapsed.offsetWidth
 				)
 			);
@@ -103,12 +92,11 @@ export function AgentAlert({
 		if (name) observer.observe(name);
 		measure();
 		return () => observer.disconnect();
-	}, [onWidthChange, alert.kind, alert.activity, alert.agent, useMascot]);
+	}, [onWidthChange, alert.kind, alert.activity, alert.agent]);
 	const systemReducedMotion = useReducedMotion();
 	const reducedMotion = systemReducedMotion && !alwaysAnimate;
 	const [fallbackStart] = useState(Date.now);
 	const working = alert.kind === "working";
-	const mood = moodForAlert(alert.kind, alert.activity);
 	const label = working
 		? t(`agentActivity.${alert.activity === "checking" ? "working" : (alert.activity ?? "thinking")}`)
 		: t(`agentActivity.${alert.kind}`);
@@ -120,7 +108,7 @@ export function AgentAlert({
 	return (
 		<motion.div
 			ref={containerRef}
-			className={`agent-alert agent-tone-${alert.agent} kind-${alert.kind}${useMascot ? " has-mascot" : ""}${reducedMotion ? " reduce-motion" : ""}`}
+			className={`agent-alert agent-tone-${alert.agent} kind-${alert.kind}${reducedMotion ? " reduce-motion" : ""}`}
 			data-finish={
 				alert.kind === "ready" ? finishWeight(alert.started, alert.received) : undefined
 			}
@@ -136,15 +124,11 @@ export function AgentAlert({
 			transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeOut" }}
 		>
 			<div className="agent-activity-label">
-				{useMascot ? (
-					<div className="agent-mascot-wrap">
-						<AgentMascot agent={alert.agent} mood={mood} />
-					</div>
-				) : (
+				<div className="agent-glow">
 					<div className={`agent-logo-wrap${working ? " is-working" : ""}`}>
 						<AgentLogo agent={alert.agent} />
 					</div>
-				)}
+				</div>
 				<span className="agent-name" aria-hidden="true">
 					{AGENT_NAMES[alert.agent]}
 				</span>

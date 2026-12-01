@@ -672,6 +672,28 @@ body {
 	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.05));
 }
 
+.settings-section { margin-bottom: 8px; }
+
+.settings-section > summary {
+	list-style: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 11px 14px;
+	border-radius: 10px;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.settings-section > summary::-webkit-details-marker { display: none; }
+.settings-section:not([open]) > summary { background: var(--group-bg); }
+.settings-section > summary:hover,
+.settings-section > summary:focus-visible { background: var(--bloom-border, rgba(255, 255, 255, 0.06)); }
+.settings-section > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--text-muted); border-bottom: 1.5px solid var(--text-muted); transform: rotate(45deg); transition: transform 0.15s ease; }
+.settings-section[open] > summary::after { transform: rotate(225deg); }
+
 .settings-disclosure {
 	border-top: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.08));
 }

@@ -251,6 +251,8 @@ export function DockTab({
 							</SettingRow>
 						)}
 
+						<details className="settings-disclosure">
+							<summary>{t("settings.sections.dockApps")}</summary>
 						<SettingRow
 							previewId="show-app-previews"
 							icon={Eye}
@@ -351,6 +353,7 @@ export function DockTab({
 								</label>
 							</SettingRow>
 						)}
+						</details>
 
 						<SettingRow
 							previewId="dock-extras"
@@ -519,6 +522,8 @@ export function DockTab({
 						)}
 
 						<div className="setting-divider" />
+						<details className="settings-disclosure">
+							<summary>{t("settings.sections.startIcon")}</summary>
 						<div
 							data-preview-id="start-menu-icon"
 							className="setting-item"
@@ -595,6 +600,7 @@ export function DockTab({
 								onChange={handleStartIconUpload}
 							/>
 						</div>
+						</details>
 					</>
 				)}
 			</div>

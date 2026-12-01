@@ -13,6 +13,7 @@ import {
 	Compass
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
+import { SettingsSection } from "./SettingsSection";
 
 interface GeneralTabProps {
 	language: LanguageSetting;
@@ -60,7 +61,7 @@ export function GeneralTab({
 	const [openingSetup, setOpeningSetup] = useState(false);
 	return (
 		<>
-			<div className="setting-group-label">{t("settings.groups.system")}</div>
+			<SettingsSection title={t("settings.groups.system")} defaultOpen>
 			<div className="setting-group">
 				<SettingRow
 					previewId="language"
@@ -164,8 +165,9 @@ export function GeneralTab({
 					</SettingRow>
 				)}
 			</div>
+			</SettingsSection>
 
-			<div className="setting-group-label">{t("settings.groups.app")}</div>
+			<SettingsSection title={t("settings.groups.app")}>
 			<div className="setting-group">
 				<SettingRow
 					previewId="welcome-to-bloom"
@@ -225,6 +227,7 @@ export function GeneralTab({
 					divider={false}
 				/>
 			</div>
+			</SettingsSection>
 		</>
 	);
 }

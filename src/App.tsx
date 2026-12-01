@@ -28,6 +28,8 @@ import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
+import { finishWeight } from "./agentAlerts";
+import { playSound } from "./sounds";
 import { AgentSessionsPanel, agentSessionsHeight } from "./components/AgentSessionsPanel";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -74,6 +76,7 @@ import {
 	Eye,
 	EyeOff,
 	SlidersHorizontal,
+	Ellipsis,
 	Scissors,
 	Lock,
 	Activity,
@@ -691,6 +694,7 @@ function App() {
 	useEffect(() => {
 		if (isReady && prevChargingRef.current !== null && prevChargingRef.current !== isCharging) {
 			setShowPowerPulse(true);
+			if (windowLabel === "main") void playSound(isCharging ? "charge" : "unplug");
 			if (notchMode === "peek") triggerEventPeek(4000);
 			if (powerPulseTimeoutRef.current) clearTimeout(powerPulseTimeoutRef.current);
 			powerPulseTimeoutRef.current = setTimeout(() => {
@@ -709,6 +713,7 @@ function App() {
 			!lowBatteryPulseShownRef.current
 		) {
 			setShowLowBatteryPulse(true);
+			if (windowLabel === "main") void playSound("lowBattery");
 			if (notchMode === "peek") triggerEventPeek(5000);
 			lowBatteryPulseShownRef.current = true;
 			setTimeout(() => setShowLowBatteryPulse(false), 5000);
@@ -790,6 +795,7 @@ function App() {
 				return;
 			}
 			setShowUpdatePulse(true);
+			if (windowLabel === "main") void playSound("update");
 			if (notchMode === "peek") triggerEventPeek(6000);
 			if (updatePulseTimerRef.current) clearTimeout(updatePulseTimerRef.current);
 			updatePulseTimerRef.current = setTimeout(() => {
@@ -860,6 +866,19 @@ function App() {
 	const agentAlert = agentAlerts.active;
 	const [agentActivityFitWidth, setAgentActivityFitWidth] = useState(264);
 	const [agentAlertOnScreen, setAgentAlertOnScreen] = useState(false);
+	// Once per alert: one that comes back after a panel closes stays silent.
+	const soundedAlertRef = useRef<typeof agentAlert>(null);
+	useEffect(() => {
+		if (!agentAlert || soundedAlertRef.current === agentAlert) return;
+		soundedAlertRef.current = agentAlert;
+		if (agentAlert.kind === "attention") void playSound("agentAttention");
+		else if (agentAlert.kind === "error") void playSound("agentError");
+		else if (
+			agentAlert.kind === "ready" &&
+			finishWeight(agentAlert.started, agentAlert.received) !== "brief"
+		)
+			void playSound("agentReady");
+	}, [agentAlert]);
 	const agentAlertRef = useRef(agentAlert);
 	agentAlertRef.current = agentAlert;
 	useLayoutEffect(() => {
@@ -924,6 +943,13 @@ function App() {
 	const systemSyncQueue = useRef<Promise<void>>(Promise.resolve());
 	const appliedDock = useRef<{ enabled: boolean; mode: string } | null>(null);
 	const appliedNotchMode = useRef<string | null>(null);
+
+	const soundedOpenRef = useRef(isOpen);
+	useEffect(() => {
+		if (soundedOpenRef.current === isOpen) return;
+		soundedOpenRef.current = isOpen;
+		void playSound(isOpen ? "open" : "close");
+	}, [isOpen]);
 
 	const isAnyInteraction = isHovered || isNotchHovered || isEdgeHovered;
 	const onboardingReveal = useOnboardingReveal("island");
@@ -1780,6 +1806,7 @@ function App() {
 	// the panel reopens do not (the panel itself already fades in).
 	const shelfNewIdsRef = useRef<Set<string>>(new Set());
 	const markShelfNew = (ids: string[]) => {
+		if (ids.length > 0) void playSound("drop");
 		for (const id of ids) shelfNewIdsRef.current.add(id);
 		window.setTimeout(() => {
 			for (const id of ids) shelfNewIdsRef.current.delete(id);
@@ -2330,6 +2357,7 @@ function App() {
 	presentDeviceAlertRef.current = (alert) => {
 		const duration = alert.connected ? DEVICE_ALERT_MS.connected : DEVICE_ALERT_MS.disconnected;
 		setDeviceAlert({ ...alert, runId: Date.now() });
+		void playSound(alert.connected ? "connect" : "disconnect");
 		setDeviceAlertOnScreen(true);
 		setBloomMode("device");
 		if (notchMode === "peek") triggerEventPeek(duration);
@@ -3337,7 +3365,7 @@ function App() {
 			if (shelfItems.length === 0) return 130;
 			return shelfOverflowing ? 190 : 176;
 		}
-		if (bloomMode === "command-center") return isOpen ? 230 : 36;
+		if (bloomMode === "command-center") return isOpen ? 214 : 36;
 		if (bloomMode === "devices") {
 			return devicesPanelHeight;
 		}
@@ -3356,6 +3384,183 @@ function App() {
 	};
 
 	const isCalendarMode = bloomMode === "calendar";
+
+	interface ControlAction {
+		id: string;
+		icon: React.ReactNode;
+		label: string;
+		title: string;
+		active?: boolean;
+		onClick: (e: React.MouseEvent) => void;
+		onContextMenu?: (e: React.MouseEvent) => void;
+	}
+	const [controlsMore, setControlsMore] = useState(false);
+	useEffect(() => {
+		if (bloomMode !== "command-center") setControlsMore(false);
+	}, [bloomMode]);
+	const modeLabel = (mode: string) =>
+		mode === "fixed"
+			? t("common.behavior.fixed")
+			: mode === "smart"
+				? t("common.behavior.smart")
+				: t("common.behavior.peek");
+	const modeOptions = {
+		fixed: t("common.behavior.fixed"),
+		smart: t("common.behavior.smart"),
+		peek: t("common.behavior.peek")
+	};
+	const openNotificationSettings = (e: React.MouseEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+		invoke("open_app", { appName: "ms-settings:notifications" }).catch(console.error);
+	};
+	const notificationsAction: ControlAction = {
+		id: "notifications",
+		icon: <BellIcon />,
+		label: t("notch.commandCenter.actionNotifications"),
+		title: t("notch.commandCenter.notificationCenter"),
+		onClick: (e) => {
+			e.stopPropagation();
+			invoke("open_notification_center");
+		},
+		onContextMenu: openNotificationSettings
+	};
+	const settingsAction: ControlAction = {
+		id: "settings",
+		icon: <SettingsIcon />,
+		label: t("notch.commandCenter.actionSettings"),
+		title: t("notch.commandCenter.bloomSettings"),
+		onClick: (e) => {
+			e.stopPropagation();
+			openSettingsWindow();
+		}
+	};
+	const moreAction: ControlAction = {
+		id: "more",
+		icon: <Ellipsis size={14} strokeWidth={2.2} />,
+		label: t("notch.commandCenter.actionMore"),
+		title: t("notch.commandCenter.actionMore"),
+		onClick: (e) => {
+			e.stopPropagation();
+			setControlsMore(true);
+		}
+	};
+	const backAction: ControlAction = {
+		id: "back",
+		icon: <ChevronLeft size={14} strokeWidth={2.2} />,
+		label: t("notch.commandCenter.actionBack"),
+		title: t("notch.commandCenter.actionBack"),
+		onClick: (e) => {
+			e.stopPropagation();
+			setControlsMore(false);
+		}
+	};
+	const restartAction: ControlAction = {
+		id: "restart",
+		icon: <ReloadIcon />,
+		label: t("notch.commandCenter.actionRestart"),
+		title: t("notch.commandCenter.restartBloom"),
+		onClick: (e) => {
+			e.stopPropagation();
+			invoke("restart_bloom");
+		}
+	};
+	const mainActions: ControlAction[] = desktopMode
+		? [
+				{
+					id: "screenshot",
+					icon: <Scissors size={14} strokeWidth={2.2} />,
+					label: t("notch.commandCenter.screenshot"),
+					title: t("notch.commandCenter.screenshotHint"),
+					onClick: triggerScreenshot
+				},
+				{
+					id: "lock",
+					icon: <Lock size={14} strokeWidth={2.2} />,
+					label: t("notch.commandCenter.actionLock"),
+					title: t("notch.commandCenter.lockScreen"),
+					onClick: lockWorkstation
+				},
+				notificationsAction,
+				settingsAction,
+				moreAction
+			]
+		: [
+				{
+					id: "dnd",
+					icon: <MoonIcon />,
+					label: t("notch.commandCenter.actionFocus"),
+					title: t("ui.app.doNotDisturbOpenWindowsNotificationSettings"),
+					onClick: openNotificationSettings
+				},
+				{
+					id: "tray",
+					icon: <TrayIcon />,
+					label: t("notch.commandCenter.actionTray"),
+					title: t("notch.commandCenter.systemTray"),
+					onClick: (e) => {
+						e.stopPropagation();
+						openSystemTray(e);
+					}
+				},
+				notificationsAction,
+				settingsAction,
+				moreAction
+			];
+	const moreActions: ControlAction[] = desktopMode
+		? [
+				backAction,
+				{
+					id: "tasks",
+					icon: <Activity size={14} strokeWidth={2.2} />,
+					label: t("notch.commandCenter.actionTasks"),
+					title: t("ui.dock.taskManager"),
+					onClick: openTaskManager
+				},
+				{
+					id: "sound",
+					icon: <Headphones size={14} strokeWidth={2.2} />,
+					label: t("notch.commandCenter.soundSettings"),
+					title: t("notch.commandCenter.openSoundSettings"),
+					onClick: openSoundSettings
+				},
+				restartAction
+			]
+		: [
+				backAction,
+				{
+					id: "dock-mode",
+					icon: <DockIcon />,
+					label: modeLabel(dockMode),
+					title: t("notch.commandCenter.cycleDockMode", modeOptions),
+					active: dockMode === "fixed",
+					onClick: toggleDockModeSetting
+				},
+				{
+					id: "notch-mode",
+					icon: <NotchIcon />,
+					label: modeLabel(notchMode),
+					title: t("notch.commandCenter.cycleNotchMode", modeOptions),
+					active: notchMode === "fixed",
+					onClick: toggleNotchModeSetting
+				},
+				{
+					id: "saver",
+					icon: <BatterySaverIcon />,
+					label: t("notch.commandCenter.actionSaver"),
+					title: t("notch.commandCenter.energySaver", {
+						state: batterySaverEnabled
+							? t("notch.commandCenter.on")
+							: t("notch.commandCenter.off")
+					}),
+					active: batterySaverEnabled,
+					onClick: (e) => {
+						e.stopPropagation();
+						openBatterySaverSettings();
+					}
+				},
+				restartAction
+			];
 	// Arrows switch between the two tool panels; wheel/swipe can also open one
 	// directly from the collapsed pill or a live activity.
 	const showPanelArrows =
@@ -4192,37 +4397,6 @@ function App() {
 											<div className="cc-pills-grid">
 												{desktopMode ? (
 													<>
-														{/* Microphone Mute Pill */}
-														<div
-															className={`cc-pill-tile ${micState.available && !micState.is_muted ? "active" : ""}`}
-															onClick={(e) => {
-																e.stopPropagation();
-																void toggleMicMute();
-															}}
-															onContextMenu={openSoundSettings}
-															title={t("notch.commandCenter.micHint")}
-														>
-															<div className="cc-pill-icon-wrapper">
-																{micState.available && !micState.is_muted ? (
-																	<Mic size={16} strokeWidth={2.2} />
-																) : (
-																	<MicOff size={16} strokeWidth={2.2} />
-																)}
-															</div>
-															<div className="cc-pill-info">
-																<span className="cc-pill-title">
-																	{t("notch.commandCenter.microphone")}
-																</span>
-																<span className="cc-pill-status">
-																	{!micState.available
-																		? t("notch.commandCenter.micUnavailable")
-																		: micState.is_muted
-																			? t("notch.commandCenter.muted")
-																			: `${t("notch.commandCenter.live")} · ${Math.round(micState.volume * 100)}%`}
-																</span>
-															</div>
-														</div>
-
 														{/* App Audio Mixer Pill */}
 														<div
 															className={`cc-pill-tile ${(audioAppCount ?? 0) > 0 ? "active" : ""}`}
@@ -4259,25 +4433,6 @@ function App() {
 															>
 																<ChevronRight />
 															</button>
-														</div>
-
-														{/* Windows Screenshot Pill */}
-														<div
-															className="cc-pill-tile"
-															onClick={triggerScreenshot}
-															title={t("notch.commandCenter.screenshotHint")}
-														>
-															<div className="cc-pill-icon-wrapper">
-																<Scissors size={16} strokeWidth={2.2} />
-															</div>
-															<div className="cc-pill-info">
-																<span className="cc-pill-title">
-																	{t("notch.commandCenter.screenshot")}
-																</span>
-																<span className="cc-pill-status">
-																	{t("notch.commandCenter.screenshotAction")}
-																</span>
-															</div>
 														</div>
 
 														{/* OBS Privacy Pill */}
@@ -4348,33 +4503,6 @@ function App() {
 															</button>
 														</div>
 
-														{/* Dock Mode Pill */}
-														<div
-															className={`cc-pill-tile ${dockMode === "fixed" ? "active" : ""}`}
-															onClick={toggleDockModeSetting}
-															title={t("notch.commandCenter.cycleDockMode", {
-																fixed: t("common.behavior.fixed"),
-																smart: t("common.behavior.smart"),
-																peek: t("common.behavior.peek")
-															})}
-														>
-															<div className="cc-pill-icon-wrapper">
-																<DockIcon />
-															</div>
-															<div className="cc-pill-info">
-																<span className="cc-pill-title">
-																	{t("notch.commandCenter.dockMode")}
-																</span>
-																<span className="cc-pill-status">
-																	{dockMode === "fixed"
-																		? t("common.behavior.fixed")
-																		: dockMode === "smart"
-																			? t("common.behavior.smart")
-																			: t("common.behavior.peek")}
-																</span>
-															</div>
-														</div>
-
 														{/* Bluetooth Pill */}
 														<div
 															className={`cc-pill-tile ${bluetoothEnabled ? "active" : ""}`}
@@ -4414,150 +4542,26 @@ function App() {
 																<ChevronRight />
 															</button>
 														</div>
-
-														{/* Notch Mode Pill */}
-														<div
-															className={`cc-pill-tile ${notchMode === "fixed" ? "active" : ""}`}
-															onClick={toggleNotchModeSetting}
-															title={t("notch.commandCenter.cycleNotchMode", {
-																fixed: t("common.behavior.fixed"),
-																smart: t("common.behavior.smart"),
-																peek: t("common.behavior.peek")
-															})}
-														>
-															<div className="cc-pill-icon-wrapper">
-																<NotchIcon />
-															</div>
-															<div className="cc-pill-info">
-																<span className="cc-pill-title">
-																	{t("notch.commandCenter.notchMode")}
-																</span>
-																<span className="cc-pill-status">
-																	{notchMode === "fixed"
-																		? t("common.behavior.fixed")
-																		: notchMode === "smart"
-																			? t("common.behavior.smart")
-																			: t("common.behavior.peek")}
-																</span>
-															</div>
-														</div>
 													</>
 												)}
 											</div>
 
-											{/* Circular Actions Row */}
-											<div className="cc-circular-actions-row">
-												{desktopMode ? (
-													<>
-														<button
-															className="cc-circular-btn"
-															onClick={openTaskManager}
-															title={t("ui.dock.taskManager")}
-														>
-															<Activity size={14} strokeWidth={2.2} />
-														</button>
-														<button
-															className="cc-circular-btn"
-															onClick={lockWorkstation}
-															title={t("notch.commandCenter.lockScreen")}
-														>
-															<Lock size={14} strokeWidth={2.2} />
-														</button>
-														<button
-															className="cc-circular-btn"
-															onClick={openSoundSettings}
-															title={t("notch.commandCenter.openSoundSettings")}
-														>
-															<Headphones size={14} strokeWidth={2.2} />
-														</button>
-														<button
-															className="cc-circular-btn"
-															onClick={(e) => {
-																e.stopPropagation();
-																invoke("open_notification_center");
-															}}
-															onContextMenu={(e) => {
-																e.preventDefault();
-																e.stopPropagation();
-																invoke("open_app", {
-																	appName: "ms-settings:notifications"
-																}).catch(console.error);
-															}}
-															title={t("notch.commandCenter.notificationCenter")}
-														>
-															<BellIcon />
-														</button>
-													</>
-												) : (
-													<>
-														<button
-															className="cc-circular-btn"
-															onClick={(e) => {
-																e.stopPropagation();
-																invoke("open_app", {
-																	appName: "ms-settings:notifications"
-																}).catch(console.error);
-															}}
-															title={t("ui.app.doNotDisturbOpenWindowsNotificationSettings")}
-														>
-															<MoonIcon />
-														</button>
-														<button
-															className={`cc-circular-btn ${batterySaverEnabled ? "active" : ""}`}
-															onClick={(e) => {
-																e.stopPropagation();
-																openBatterySaverSettings();
-															}}
-															title={t("notch.commandCenter.energySaver", {
-																state: batterySaverEnabled
-																	? t("notch.commandCenter.on")
-																	: t("notch.commandCenter.off")
-															})}
-														>
-															<BatterySaverIcon />
-														</button>
-														<button
-															className="cc-circular-btn"
-															onClick={(e) => {
-																e.stopPropagation();
-																openSystemTray(e);
-															}}
-															title={t("notch.commandCenter.systemTray")}
-														>
-															<TrayIcon />
-														</button>
-														<button
-															className="cc-circular-btn"
-															onClick={(e) => {
-																e.stopPropagation();
-																invoke("open_notification_center");
-															}}
-															title={t("notch.commandCenter.notificationCenter")}
-														>
-															<BellIcon />
-														</button>
-													</>
-												)}
-												<button
-													className="cc-circular-btn"
-													onClick={(e) => {
-														e.stopPropagation();
-														openSettingsWindow();
-													}}
-													title={t("notch.commandCenter.bloomSettings")}
-												>
-													<SettingsIcon />
-												</button>
-												<button
-													className="cc-circular-btn"
-													onClick={(e) => {
-														e.stopPropagation();
-														invoke("restart_bloom");
-													}}
-													title={t("notch.commandCenter.restartBloom")}
-												>
-													<ReloadIcon />
-												</button>
+											{/* Labelled actions; the rarer ones are behind "More" */}
+											<div className="cc-actions-row">
+												{(controlsMore ? moreActions : mainActions).map((action) => (
+													<button
+														key={action.id}
+														type="button"
+														className={`cc-action ${action.active ? "active" : ""}`}
+														title={action.title}
+														aria-label={action.title}
+														onClick={action.onClick}
+														onContextMenu={action.onContextMenu}
+													>
+														<span className="cc-circular-btn">{action.icon}</span>
+														<span className="cc-action-label">{action.label}</span>
+													</button>
+												))}
 											</div>
 
 											{/* Classic Sliders Area */}

@@ -50,8 +50,9 @@ Bloom shows **Working** during Codex approval requests because the hook does not
 identify the reviewer or report the approval decision. Approval prompts remain in
 Codex. Older hooks that send `checking` also display **Working**.
 
-The live activity is a single row at the normal 36px notch height. Its animated
-logo and status sit on the left; elapsed wall time sits on the right. There are
+The live activity is a single row at the normal 36px notch height. The agent's animated
+logo, name and status sit on the left; the logos of other open agents and the elapsed
+wall time on the right. A finished turn of under 15 seconds plays no sound. There are
 no center dots, checkmark or close button on working/completion states. Status
 changes preserve elapsed time. Completion holds for two, four or eight seconds (under 15
 seconds of work, normal, a minute or more) before the notch returns to other content; the timer freezes at completion. New work resets it.
@@ -106,12 +107,14 @@ References: [Claude Code hooks](https://code.claude.com/docs/en/hooks),
 
 Logo assets are sourced directly from the vendors, with original geometry and
 colors preserved. See [SVG sources](../public/agents/SOURCES.md). The working logo
-rotates continuously; reduced-motion preferences disable the rotation.
+rotates continuously; reduced-motion preferences disable the rotation unless
+**Always Animate AI Activity** is on. Antigravity’s hook also titles its terminal tab
+“Antigravity - project”, so the tab can be found.
 
-Agent activities show the animated logo and status together on the left, with
-elapsed duration on the right. Hover leaves the activity compact; clicking opens
-the same default or remembered panel as clicking the ordinary notch. Click
-the notch to open your panel; closing it restores the activity with its elapsed
-time intact. Music moves to its usual side bubble while the agent holds the pill.
+Hover leaves the activity compact. Clicking it opens the list of sessions, which is also
+one of the notch's panels while any agent is open; closing it restores the activity with
+its elapsed time intact. Right-click dismisses the activity. Bloom learns of a session at
+its first event, so after Bloom restarts an idle session is listed once it is used again.
+Music moves to its usual side bubble while the agent holds the pill.
 Claude Code and OpenCode setup also show restart instructions and wait for a real
 agent event before confirming the connection.

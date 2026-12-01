@@ -27,13 +27,15 @@ foreach ($item in $old) {
     $code = $item.PSChildName
     if ($code -match '^\{.*\}$') {
         Write-Host "==> Desinstalando versión anterior ($code)..." -ForegroundColor Cyan
-        Start-Process msiexec.exe -ArgumentList "/x $code /qn /norestart" -Wait | Out-Null
+        $u = Start-Process msiexec.exe -ArgumentList "/x $code /qn /norestart" -Verb RunAs -Wait -PassThru
+        if ($u.ExitCode -notin 0, 1605, 3010) { throw "La desinstalación falló con código $($u.ExitCode)" }
     }
 }
 
 Write-Host "==> Instalando nueva versión..." -ForegroundColor Cyan
-$p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "msiexec falló con código $($p.ExitCode)" }
+$p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Verb RunAs -Wait -PassThru
+if ($p.ExitCode -notin 0, 3010) { throw "msiexec falló con código $($p.ExitCode)" }
 
 Copy-Item $msi "$env:USERPROFILE\Downloads\bloom_3.10.2_custom_x64.msi" -Force
-Write-Host "==> Listo! Abrí Bloom desde el Menú Inicio." -ForegroundColor Green
+Start-Process "$env:ProgramFiles\bloom\bloom.exe"
+Write-Host "==> Listo! Bloom está abierto." -ForegroundColor Green

@@ -27,8 +27,13 @@
 			"notch": "Isla",
 			"dock": "Dock",
 			"overlays": "Overlays",
+			"sounds": "Sonidos",
 			"integrations": "Integraciones",
 			"about": "Acerca de"
+		},
+		"sections": {
+			"dockApps": "Opciones de apps",
+			"startIcon": "Icono de inicio"
 		},
 		"groups": {
 			"system": "Sistema",
@@ -298,7 +303,17 @@
 			"screenshot": "Captura",
 			"screenshotAction": "Recortar pantalla",
 			"screenshotHint": "Capturar pantalla con Recortes de Windows",
-			"lockScreen": "Bloquear PC"
+			"lockScreen": "Bloquear PC",
+			"actionNotifications": "Avisos",
+			"actionSettings": "Ajustes",
+			"actionMore": "Más",
+			"actionBack": "Volver",
+			"actionRestart": "Reiniciar",
+			"actionLock": "Bloquear",
+			"actionTasks": "Tareas",
+			"actionFocus": "Enfoque",
+			"actionTray": "Bandeja",
+			"actionSaver": "Ahorro"
 		}
 	},
 	"weather": {
@@ -743,9 +758,6 @@
 		"title": "Notificaciones en la Isla",
 		"description": "Actividad en vivo mientras tu agente trabaja y avisos cuando te necesita",
 		"toggleLabel": "Notificaciones de agentes en la Isla",
-		"mascotTitle": "Compañero animado",
-		"companionDescription": "Un pequeño compañero que refleja lo que hace tu IA",
-		"mascotToggleLabel": "Compañero animado de la IA",
 		"alwaysAnimateTitle": "Animar siempre la actividad de la IA",
 		"alwaysAnimateDescription": "Reproduce las animaciones de la IA aunque los efectos de animación de Windows estén desactivados",
 		"previewLabel": "Vista previa de notificaciones de agente",
@@ -811,5 +823,21 @@
 		"calendarsDescription": "Traé tu agenda a Bloom.",
 		"calendarPlanned": "La conexión con calendarios está planeada para una futura actualización.",
 		"planned": "Planeado"
+	},
+	"sounds": {
+		"group": "Sonidos",
+		"enabled": "Sonidos de Bloom",
+		"enabledDesc": "Sonidos suaves para avisos y acciones",
+		"saveFailed": "No se pudo guardar el cambio",
+		"volume": "Volumen de los sonidos",
+		"volumeDesc": "{{percent}}%",
+		"agents": "Agentes de IA",
+		"agentsDesc": "Respuesta lista, necesita atención y errores",
+		"devices": "Dispositivos",
+		"devicesDesc": "Al conectar o desconectar un dispositivo",
+		"system": "Sistema",
+		"systemDesc": "Carga, batería baja y actualizaciones",
+		"interface": "Interfaz",
+		"interfaceDesc": "Toques, abrir paneles y soltar archivos"
 	}
 }

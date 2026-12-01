@@ -27,8 +27,13 @@
 			"notch": "Notch",
 			"dock": "Dock",
 			"overlays": "Overlays",
+			"sounds": "Sounds",
 			"integrations": "Integrations",
 			"about": "About"
+		},
+		"sections": {
+			"dockApps": "App options",
+			"startIcon": "Start icon"
 		},
 		"groups": {
 			"system": "System",
@@ -298,7 +303,17 @@
 			"screenshot": "Screenshot",
 			"screenshotAction": "Snip screen",
 			"screenshotHint": "Capture screen with Windows Snipping Tool",
-			"lockScreen": "Lock PC"
+			"lockScreen": "Lock PC",
+			"actionNotifications": "Alerts",
+			"actionSettings": "Settings",
+			"actionMore": "More",
+			"actionBack": "Back",
+			"actionRestart": "Restart",
+			"actionLock": "Lock",
+			"actionTasks": "Tasks",
+			"actionFocus": "Focus",
+			"actionTray": "Tray",
+			"actionSaver": "Saver"
 		}
 	},
 	"weather": {
@@ -743,9 +758,6 @@
 		"title": "Notch Notifications",
 		"description": "A live activity while your agent works, with alerts when it needs you",
 		"toggleLabel": "Agent notch notifications",
-		"mascotTitle": "Animated Companion",
-		"companionDescription": "A small companion that reflects what your AI is doing",
-		"mascotToggleLabel": "Animated AI companion mascot",
 		"alwaysAnimateTitle": "Always Animate AI Activity",
 		"alwaysAnimateDescription": "Play AI animations even when Windows animation effects are off",
 		"previewLabel": "Agent notification preview",
@@ -811,5 +823,21 @@
 		"calendarsDescription": "Bring your schedule into Bloom.",
 		"calendarPlanned": "Calendar connections are planned for a future update.",
 		"planned": "Planned"
+	},
+	"sounds": {
+		"group": "Sounds",
+		"enabled": "Bloom Sounds",
+		"enabledDesc": "Soft sounds for alerts and actions",
+		"saveFailed": "Couldn’t save this change",
+		"volume": "Sound Volume",
+		"volumeDesc": "{{percent}}%",
+		"agents": "AI Agents",
+		"agentsDesc": "Response ready, needs attention and errors",
+		"devices": "Devices",
+		"devicesDesc": "When a device connects or disconnects",
+		"system": "System",
+		"systemDesc": "Charging, low battery and updates",
+		"interface": "Interface",
+		"interfaceDesc": "Taps, opening panels and dropping files"
 	}
 }

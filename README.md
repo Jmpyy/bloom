@@ -90,6 +90,37 @@ It _is_ your taskbar.
 
 ---
 
+## This Fork
+
+This branch of Bloom is tuned for desktop PCs and for working with AI agents.
+
+**AI agents** — Claude Code, Antigravity, Codex and OpenCode in the island: which one is
+working, what it is doing and for how long. Click for every open session, then click a
+session to go to its window, and its tab in Windows Terminal.
+See [agent notifications](integrations/README.md).
+
+**Desktop PC mode** — controls for microphone, per-app mixer, screenshot, lock and OBS
+privacy instead of Wi-Fi, Bluetooth, brightness and battery. Rarer actions sit behind *More*.
+
+**Sounds** — soft, synthesized cues for agents, devices, system events and the interface,
+with one volume and a switch per category. Alerts stay silent in fullscreen apps and
+presentations.
+
+**Settings** — grouped in folding sections, with a tab for sounds.
+
+**Spanish** — a full translation, alongside English.
+
+To build, replace the installed version and open the new one (Windows asks for permission):
+
+```powershell
+.\scripts\install-local.ps1
+```
+
+> Tab switching needs a terminal that does not run as administrator: Windows keeps Bloom
+> from controlling elevated windows.
+
+---
+
 ## Under the Hood
 
 <!-- SHOWCASE: Optional — architecture diagram or visual of the 5-window system -->

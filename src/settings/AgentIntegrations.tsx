@@ -32,12 +32,6 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 	const [previewActivity, setPreviewActivity] = useState("thinking");
 	const [previewStarted, setPreviewStarted] = useState(Date.now);
 	const [setupAgent, setSetupAgent] = useState<Agent | null>(null);
-	const [mascotEnabled, setMascotEnabled] = useState(
-		() => localStorage.getItem("bloom-agent-mascot-enabled") !== "false"
-	);
-	useSettingsSync({
-		"bloom-agent-mascot-enabled": { set: setMascotEnabled, defaultValue: true }
-	});
 	const [alwaysAnimate, setAlwaysAnimate] = useState(
 		() => localStorage.getItem("bloom-agent-always-animate") === "true"
 	);
@@ -53,17 +47,6 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 		} catch (e) {
 			setAlwaysAnimate(!next);
 			localStorage.setItem("bloom-agent-always-animate", String(!next));
-			setError(String(e));
-		}
-	};
-	const toggleMascot = async () => {
-		const next = !mascotEnabled;
-		setMascotEnabled(next);
-		localStorage.setItem("bloom-agent-mascot-enabled", String(next));
-		try {
-			await invoke("save_setting", { key: "bloom-agent-mascot-enabled", value: String(next) });
-		} catch (e) {
-			setMascotEnabled(!next);
 			setError(String(e));
 		}
 	};
@@ -153,21 +136,6 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 				</SettingRow>
 				<SettingRow
 					icon={Sparkles}
-					label={t("agentIntegrations.mascotTitle")}
-					desc={t("agentIntegrations.companionDescription")}
-				>
-					<label className="toggle-switch">
-						<input
-							aria-label={t("agentIntegrations.mascotToggleLabel")}
-							type="checkbox"
-							checked={mascotEnabled}
-							onChange={() => void toggleMascot()}
-						/>
-						<span className="slider" />
-					</label>
-				</SettingRow>
-				<SettingRow
-					icon={Sparkles}
 					label={t("agentIntegrations.alwaysAnimateTitle")}
 					desc={t("agentIntegrations.alwaysAnimateDescription")}
 					divider={false}
@@ -187,7 +155,6 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 				<div className="agent-preview-pill" style={{ width: `min(${previewWidth}px, 100%)` }}>
 					<AgentAlert
 						key={previewAgent}
-						mascotEnabled={mascotEnabled}
 						alert={{
 							agent: previewAgent,
 							session: "preview",

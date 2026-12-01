@@ -16,6 +16,7 @@ import {
 	X
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
+import { SettingsSection } from "./SettingsSection";
 import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
 import type { WidgetConfig } from "./types";
 import type { NotchPanelChoice } from "./useSettings";
@@ -139,7 +140,7 @@ export function NotchTab({
 
 	return (
 		<>
-			<div className="setting-group-label">{t("settings.tabs.notch")}</div>
+			<SettingsSection title={t("settings.tabs.notch")} defaultOpen>
 			<div className="setting-group">
 				<SettingRow
 					previewId="notch-behavior"
@@ -183,8 +184,9 @@ export function NotchTab({
 					</SettingRow>
 				)}
 			</div>
+			</SettingsSection>
 
-			<div className="setting-group-label">{t("ui.notchTab.panels")}</div>
+			<SettingsSection title={t("ui.notchTab.panels")}>
 			<div className="setting-group">
 				<SettingRow
 					previewId="calendar-timer"
@@ -306,8 +308,9 @@ export function NotchTab({
 					</SettingRow>
 				)}
 			</div>
+			</SettingsSection>
 
-			<div className="setting-group-label">{t("ui.dockExtras.music")}</div>
+			<SettingsSection title={t("ui.dockExtras.music")}>
 			<div className="setting-group">
 				<SettingRow
 					previewId="music-mode"
@@ -396,8 +399,9 @@ export function NotchTab({
 					</details>
 				)}
 			</div>
+			</SettingsSection>
 
-			<div className="setting-group-label">{t("ui.notchTab.shelf")}</div>
+			<SettingsSection title={t("ui.notchTab.shelf")}>
 			<div className="setting-group">
 				<SettingRow
 					previewId="keep-items"
@@ -412,8 +416,9 @@ export function NotchTab({
 					</label>
 				</SettingRow>
 			</div>
+			</SettingsSection>
 
-			<div className="setting-group-label">{t("settings.groups.weather")}</div>
+			<SettingsSection title={t("settings.groups.weather")}>
 			<div className="setting-group">
 				<SettingRow
 					previewId="weather-status"
@@ -486,6 +491,7 @@ export function NotchTab({
 					</div>
 				)}
 			</div>
+			</SettingsSection>
 
 			<div className="setting-group-label">{t("settings.groups.widgets")}</div>
 			<div className="setting-group">

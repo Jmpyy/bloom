@@ -5,6 +5,16 @@
 `bloom-agent-always-animate` is a string boolean, default `"false"`. When `"true"`, AI
 activity animates even if Windows animation effects are off.
 
+## Sounds
+
+`bloom-sounds-enabled` (default `"true"`) turns all of Bloom's sounds on, and
+`bloom-sounds-volume` (`"0"`–`"100"`, default `"50"`) sets their volume.
+`bloom-sounds-agents`, `bloom-sounds-devices`, `bloom-sounds-system` and
+`bloom-sounds-interface` (default `"true"`) select which play. The timer's chime keeps
+its own `bloom-timer-sound-enabled`.
+
+## Agent alerts
+
 `bloom-agent-alerts-enabled` is a string boolean, default `"true"`, controlling
 Claude Code, Codex and OpenCode live activities and notch notifications. Each agent must also be
 connected in Settings → Integrations. Hooks/plugins live in the agent's own user

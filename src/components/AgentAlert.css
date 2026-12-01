@@ -24,12 +24,12 @@
 	inherits: true;
 	initial-value: transparent;
 }
-.agent-alert.has-mascot {
+.agent-alert {
 	transition: --agent-aura 450ms ease;
 }
-/* A soft halo behind the mascot, like the album art's glow. It fades out
+/* A soft halo behind the logo, like the album art's glow. It fades out
    before the island's edges, so it never reads as a filled or cut-off shape. */
-.agent-mascot-wrap::before {
+.agent-glow::before {
 	content: "";
 	position: absolute;
 	inset: -6px -18px;
@@ -43,14 +43,14 @@
 	);
 	opacity: 0.6;
 }
-.agent-alert.kind-working .agent-mascot-wrap::before {
+.agent-alert.kind-working .agent-glow::before {
 	animation: agent-glow-breathe 3.6s ease-in-out infinite;
 }
-.agent-alert.kind-attention .agent-mascot-wrap::before {
+.agent-alert.kind-attention .agent-glow::before {
 	animation: agent-glow-breathe 1.8s ease-in-out infinite;
 }
 /* A long task finishing is worth a second look. */
-.agent-alert[data-finish="long"] .agent-mascot-wrap::before {
+.agent-alert[data-finish="long"] .agent-glow::before {
 	animation: agent-glow-breathe 1.6s ease-in-out 3;
 }
 @keyframes agent-glow-breathe {
@@ -96,7 +96,7 @@
 	min-width: 0;
 	overflow: hidden;
 }
-.agent-mascot-wrap {
+.agent-glow {
 	position: relative;
 	isolation: isolate;
 	display: grid;
@@ -104,129 +104,6 @@
 	width: 24px;
 	height: 24px;
 	flex: none;
-}
-.agent-mascot {
-	display: grid;
-	place-items: center;
-	width: 24px;
-	height: 22px;
-	transform-origin: center 75%;
-	transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.agent-mascot:hover {
-	transform: scale(1.16, 0.88) rotate(-4deg);
-}
-.agent-mascot svg {
-	display: block;
-	overflow: visible;
-}
-.agent-mascot .mascot-body {
-	transform-origin: 14px 19px;
-}
-.agent-mascot .mascot-eye-pupils {
-	transform-origin: 14px 13.4px;
-}
-.agent-mascot.mood-thinking .mascot-body {
-	animation: mascot-float 2.2s ease-in-out infinite;
-}
-.agent-mascot.mood-thinking .mascot-eye-pupils {
-	animation: mascot-think-eyes 3.8s ease-in-out infinite;
-}
-.agent-mascot.mood-reading .mascot-body {
-	animation: mascot-lean 1.8s ease-in-out infinite;
-}
-.agent-mascot.mood-reading .mascot-eye-pupils {
-	animation: mascot-read-eyes 1.6s ease-in-out infinite;
-}
-.agent-mascot.mood-editing .mascot-body {
-	animation: mascot-type 1.4s ease-in-out infinite;
-}
-.agent-mascot.mood-editing .mascot-eye-pupils {
-	animation: mascot-blink 3.4s ease-in-out infinite;
-}
-.agent-mascot.mood-running .mascot-body {
-	animation: mascot-run 1.6s ease-in-out infinite;
-}
-.agent-mascot.mood-ready .mascot-body {
-	animation: mascot-celebrate 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 1;
-}
-.agent-mascot.mood-attention .mascot-body {
-	animation: mascot-wiggle 0.85s ease-in-out 2;
-}
-.agent-mascot.mood-error .mascot-body {
-	animation: mascot-shake 0.55s ease-in-out 2;
-}
-/* A turn of a few seconds ends without fanfare. */
-.agent-alert[data-finish="brief"] .mascot-body,
-.agent-alert[data-finish="brief"] .mascot-sparkle {
-	animation: none;
-}
-.agent-mascot .mascot-sparkle {
-	transform-origin: 24px 5px;
-	animation: mascot-sparkle-pop 1.3s ease-in-out infinite;
-}
-.agent-mascot .mascot-bang {
-	transform-origin: 24.3px 4.8px;
-	animation: mascot-bang-pulse 1.8s ease-in-out infinite;
-}
-@keyframes mascot-float {
-	0%, 100% { transform: translateY(0px) scale(1, 1); }
-	50% { transform: translateY(-2.1px) scale(0.97, 1.04); }
-}
-@keyframes mascot-think-eyes {
-	0%, 40%, 100% { transform: translate(0px, 0px) scaleY(1); }
-	14%, 26% { transform: translate(1.1px, -1px) scaleY(1); }
-	44% { transform: translate(0px, 0px) scaleY(0.12); }
-	48% { transform: translate(0px, 0px) scaleY(1); }
-	64%, 78% { transform: translate(-1px, -0.9px) scaleY(1); }
-}
-@keyframes mascot-lean {
-	0%, 100% { transform: rotate(-2.5deg) translateY(0); }
-	50% { transform: rotate(2.5deg) translateY(-1px); }
-}
-@keyframes mascot-read-eyes {
-	0%, 12% { transform: translate(-1.35px, 0.4px); }
-	45%, 58% { transform: translate(1.35px, 0.4px); }
-	72% { transform: translate(-1.35px, -0.3px); }
-	92%, 100% { transform: translate(1.15px, -0.3px); }
-}
-@keyframes mascot-type {
-	0%, 100% { transform: translateY(0px); }
-	50% { transform: translateY(-1.2px); }
-}
-@keyframes mascot-blink {
-	0%, 88%, 100% { transform: scaleY(1); }
-	93% { transform: scaleY(0.12); }
-}
-@keyframes mascot-run {
-	0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
-	50% { transform: translateY(-1.2px) rotate(1.5deg); }
-}
-@keyframes mascot-celebrate {
-	0%, 100% { transform: translateY(0px) scale(1.06, 0.92); }
-	35% { transform: translateY(-3.4px) scale(0.94, 1.09); }
-	65% { transform: translateY(0.4px) scale(1.05, 0.94); }
-}
-@keyframes mascot-wiggle {
-	0%, 100% { transform: rotate(0deg) translateY(0); }
-	20% { transform: rotate(-9deg) translateY(-1.5px); }
-	45% { transform: rotate(9deg) translateY(-1.5px); }
-	70% { transform: rotate(-6deg) translateY(-0.6px); }
-}
-@keyframes mascot-shake {
-	0%, 100% { transform: translateX(0); }
-	20% { transform: translateX(-2.2px) rotate(-4deg); }
-	40% { transform: translateX(2.2px) rotate(4deg); }
-	60% { transform: translateX(-1.6px) rotate(-2deg); }
-	80% { transform: translateX(1.4px) rotate(2deg); }
-}
-@keyframes mascot-sparkle-pop {
-	0%, 100% { opacity: 0.35; transform: scale(0.75) rotate(0deg); }
-	50% { opacity: 1; transform: scale(1.18) rotate(18deg); }
-}
-@keyframes mascot-bang-pulse {
-	0%, 100% { transform: scale(0.92); }
-	50% { transform: scale(1.18); }
 }
 .agent-logo-wrap {
 	display: grid;
@@ -451,7 +328,7 @@
 /* Set by AgentAlert from the system preference, unless the user opted in. */
 .agent-alert.reduce-motion,
 .agent-alert.reduce-motion *,
-.agent-alert.reduce-motion .agent-mascot-wrap::before {
+.agent-alert.reduce-motion .agent-glow::before {
 	animation: none !important;
 	transition: none !important;
 }
