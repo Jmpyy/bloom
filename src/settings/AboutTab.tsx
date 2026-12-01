@@ -1,10 +1,10 @@
-import { Code, Download, FileDown, Upload } from "lucide-react";
+import { Code, Download, FileDown, RefreshCw, Upload } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { GithubIcon } from "../icons";
 import { SettingRow } from "./SettingRow";
 import { t, useTranslation } from "../i18n";
-
-const FORK_URL = "https://github.com/Jmpyy/bloom";
+import { FORK_URL, isNewer, latestVersion } from "../forkUpdates";
+import { useCallback, useEffect, useState } from "react";
 
 interface AboutTabProps {
 	appVersion: string;
@@ -28,6 +28,15 @@ export function AboutTab({
 	handleImportSettings
 }: AboutTabProps) {
 	useTranslation();
+	// null while checking, "" if the check failed.
+	const [latest, setLatest] = useState<string | null>(null);
+	const check = useCallback(() => {
+		setLatest(null);
+		latestVersion().then(setLatest, () => setLatest(""));
+	}, []);
+	useEffect(check, [check]);
+	const update = latest && appVersion && isNewer(latest, appVersion) ? latest : null;
+
 	const getExportLabel = () => {
 		if (exportStatus === "exporting") return t("settings.about.exporting");
 		if (exportStatus === "success") return t("settings.about.exported");
@@ -70,13 +79,29 @@ export function AboutTab({
 
 			<div className="setting-group-label">{t("settings.groups.updates")}</div>
 			<div className="setting-group">
-				<SettingRow
-					icon={Download}
-					label={t("fork.downloads")}
-					desc={t("fork.downloadsDesc")}
-					action
-					onClick={() => openUrl(`${FORK_URL}/releases`)}
-				/>
+				{update ? (
+					<SettingRow
+						icon={Download}
+						label={t("fork.updateTo", { version: update })}
+						desc={t("fork.updateToDesc")}
+						action
+						onClick={() => openUrl(`${FORK_URL}/releases/latest`)}
+					/>
+				) : (
+					<SettingRow
+						icon={RefreshCw}
+						label={t("fork.check")}
+						desc={
+							latest === null
+								? t("settings.about.checking")
+								: latest === ""
+									? t("fork.checkFailed")
+									: t("settings.about.upToDate")
+						}
+						action
+						onClick={check}
+					/>
+				)}
 				<SettingRow
 					icon={Code}
 					label={t("fork.source")}

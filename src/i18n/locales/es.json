@@ -856,9 +856,11 @@
 		"settingDesc": "Saludar en la isla al iniciar sesión"
 	},
 	"fork": {
+		"updateTo": "Actualizar a {{version}}",
+		"updateToDesc": "Abre la página de descarga",
+		"check": "Buscar actualizaciones",
+		"checkFailed": "No se pudo comprobar. Haz clic para reintentar.",
 		"name": "Fork de Jmpyy",
-		"downloads": "Descargas",
-		"downloadsDesc": "Las versiones nuevas se instalan a mano",
 		"source": "Código fuente",
 		"sourceDesc": "Software libre con licencia GPLv3"
 	}

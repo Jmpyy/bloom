@@ -856,9 +856,11 @@
 		"settingDesc": "Say hello in the island after you sign in"
 	},
 	"fork": {
+		"updateTo": "Update to {{version}}",
+		"updateToDesc": "Opens the download page",
+		"check": "Check for Updates",
+		"checkFailed": "Couldn’t check. Click to try again.",
 		"name": "Fork by Jmpyy",
-		"downloads": "Downloads",
-		"downloadsDesc": "New versions are installed by hand",
 		"source": "Source Code",
 		"sourceDesc": "Free software under the GPLv3"
 	}

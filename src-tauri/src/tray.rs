@@ -133,19 +133,34 @@ fn is_tray_button_id(automation_id: &str) -> bool {
     automation_id == "NotifyItemIcon" || automation_id == "SystemTrayIcon"
 }
 
+/// True if a window's process is the icon's program. `exe` is only a file name for
+/// a process whose path Bloom may not read (NVIDIA's runs as SYSTEM); whether the
+/// window owns the icon is still confirmed by Windows.
+fn is_icon_process(icon_path: &str, exe: &str) -> bool {
+    if exe.contains('\\') {
+        return exe.eq_ignore_ascii_case(icon_path);
+    }
+    std::path::Path::new(icon_path)
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(exe))
+}
+
 unsafe extern "system" fn collect_window(hwnd: HWND, param: LPARAM) -> windows::core::BOOL {
-    let windows = &mut *(param.0 as *mut Vec<(isize, String)>);
+    let (windows, names) =
+        &mut *(param.0 as *mut (Vec<(isize, String)>, HashMap<u32, (u32, String)>));
     let mut pid = 0;
     GetWindowThreadProcessId(hwnd, Some(&mut pid));
-    if let Some(path) = crate::commands::process_image_path(pid) {
-        windows.push((hwnd.0 as isize, path));
+    let exe = crate::commands::process_image_path(pid)
+        .or_else(|| names.get(&pid).map(|(_, name)| name.clone()));
+    if let Some(exe) = exe {
+        windows.push((hwnd.0 as isize, exe));
     }
     true.into()
 }
 
 unsafe fn process_windows() -> Vec<(isize, String)> {
-    let mut windows = Vec::new();
-    let param = LPARAM(&mut windows as *mut Vec<(isize, String)> as isize);
+    let mut found = (Vec::new(), crate::agent_alerts::process_table());
+    let param = LPARAM(&mut found as *mut _ as isize);
     let _ = EnumWindows(Some(collect_window), param);
     // Some apps own their notification icon through a message-only window.
     let mut previous = None;
@@ -154,7 +169,7 @@ unsafe fn process_windows() -> Vec<(isize, String)> {
         let _ = collect_window(hwnd, param);
         previous = Some(hwnd);
     }
-    windows
+    found.0
 }
 
 unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon> {
@@ -198,9 +213,7 @@ unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon
         };
         if let Some(guid) = string(key.0, "IconGuid").and_then(|s| parse_guid(&s)) {
             id.guidItem = guid;
-            if !windows
-                .iter()
-                .any(|(_, exe)| exe.eq_ignore_ascii_case(&path))
+            if !windows.iter().any(|(_, exe)| is_icon_process(&path, exe))
                 || Shell_NotifyIconGetRect(&id).is_err()
             {
                 continue;
@@ -211,7 +224,7 @@ unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon
         {
             id.uID = uid;
             let owner = windows.iter().find(|(hwnd, exe)| {
-                if !exe.eq_ignore_ascii_case(&path) {
+                if !is_icon_process(&path, exe) {
                     return false;
                 }
                 id.hWnd = HWND(*hwnd as _);
@@ -252,7 +265,7 @@ pub fn enumerate() -> Vec<TrayApp> {
                     name: crate::commands::app_display_name(&icon.path, None),
                     window_handles: windows
                         .iter()
-                        .filter(|(_, p)| p.eq_ignore_ascii_case(&icon.path))
+                        .filter(|(_, p)| is_icon_process(&icon.path, p))
                         .map(|(h, _)| *h)
                         .collect(),
                     path: icon.path,
@@ -936,6 +949,15 @@ pub fn interact(key: &str, context_menu: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_processes_match_by_path_or_by_name_when_the_path_is_unreadable() {
+        let icon = r"C:\Windows\System32\nv\NVDisplay.Container.exe";
+        assert!(is_icon_process(icon, &icon.to_uppercase()));
+        assert!(is_icon_process(icon, "nvdisplay.container.exe"));
+        assert!(!is_icon_process(icon, r"C:\Other\NVDisplay.Container.exe"));
+        assert!(!is_icon_process(icon, "other.exe"));
+    }
 
     #[test]
     fn overflow_labels_match_the_start_menu_name_of_a_packaged_app() {

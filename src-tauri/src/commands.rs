@@ -3615,33 +3615,64 @@ pub async fn get_mic_state() -> Result<MicState, String> {
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn set_mic_mute(muted: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || unsafe {
-        use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-        use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator};
-        use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+/// Volume controls of the default microphones. Windows has one for general use and
+/// one for communications, which call apps such as Discord use; they can differ.
+unsafe fn default_microphones(
+) -> Result<Vec<windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume>, String> {
+    use windows::Win32::Media::Audio::{
+        eCapture, eCommunications, eConsole, IMMDeviceEnumerator, MMDeviceEnumerator,
+    };
+    use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL};
+    let enumerator: IMMDeviceEnumerator =
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| e.to_string())?;
+    let mut seen: Vec<String> = Vec::new();
+    let mut controls = Vec::new();
+    let mut last_error = String::from("No microphone");
+    for role in [eConsole, eCommunications] {
+        let Ok(device) = enumerator.GetDefaultAudioEndpoint(eCapture, role) else {
+            continue;
         };
+        if let Ok(id) = device.GetId() {
+            let text = id.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(id.0 as *const _));
+            if seen.contains(&text) {
+                continue;
+            }
+            seen.push(text);
+        }
+        match device.Activate(CLSCTX_ALL, None) {
+            Ok(control) => controls.push(control),
+            Err(error) => last_error = error.to_string(),
+        }
+    }
+    if controls.is_empty() {
+        return Err(last_error);
+    }
+    Ok(controls)
+}
 
+/// Runs `change` on every default microphone; fails if any refuses.
+async fn change_microphones(
+    change: impl Fn(
+            &windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume,
+        ) -> windows::core::Result<()>
+        + Send
+        + 'static,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+        // Changes run one at a time, so a slider's last value wins.
+        static CHANGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = CHANGING.lock().map_err(|e| e.to_string())?;
         let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-        let result = (|| -> Result<(), String> {
-            let enumerator: IMMDeviceEnumerator = CoCreateInstance(
-                &windows::Win32::Media::Audio::MMDeviceEnumerator,
-                None,
-                CLSCTX_ALL,
-            )
-            .map_err(|e| e.to_string())?;
-            let device = enumerator
-                .GetDefaultAudioEndpoint(eCapture, eConsole)
-                .map_err(|e| e.to_string())?;
-            let endpoint: IAudioEndpointVolume = device
-                .Activate(CLSCTX_ALL, None)
-                .map_err(|e| e.to_string())?;
-            endpoint
-                .SetMute(muted, std::ptr::null())
+        let result = default_microphones().and_then(|controls| {
+            // Every one is tried, even after a failure.
+            let results: Vec<_> = controls.iter().map(&change).collect();
+            results
+                .into_iter()
+                .collect::<windows::core::Result<()>>()
                 .map_err(|e| e.to_string())
-        })();
+        });
         if com_initialized {
             CoUninitialize();
         }
@@ -3652,42 +3683,18 @@ pub async fn set_mic_mute(muted: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn set_mic_volume(volume: f32) -> Result<(), String> {
-    let clamped = volume.clamp(0.0, 1.0);
-    tauri::async_runtime::spawn_blocking(move || unsafe {
-        use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-        use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator};
-        use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
-        };
+pub async fn set_mic_mute(muted: bool) -> Result<(), String> {
+    change_microphones(move |mic| unsafe { mic.SetMute(muted, std::ptr::null()) }).await
+}
 
-        let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-        let result = (|| -> Result<(), String> {
-            let enumerator: IMMDeviceEnumerator = CoCreateInstance(
-                &windows::Win32::Media::Audio::MMDeviceEnumerator,
-                None,
-                CLSCTX_ALL,
-            )
-            .map_err(|e| e.to_string())?;
-            let device = enumerator
-                .GetDefaultAudioEndpoint(eCapture, eConsole)
-                .map_err(|e| e.to_string())?;
-            let endpoint: IAudioEndpointVolume = device
-                .Activate(CLSCTX_ALL, None)
-                .map_err(|e| e.to_string())?;
-            endpoint
-                .SetMasterVolumeLevelScalar(clamped, std::ptr::null())
-                .map_err(|e| e.to_string())?;
-            let _ = endpoint.SetMute(clamped <= 0.0, std::ptr::null());
-            Ok(())
-        })();
-        if com_initialized {
-            CoUninitialize();
-        }
-        result
+#[tauri::command]
+pub async fn set_mic_volume(volume: f32) -> Result<(), String> {
+    let level = volume.clamp(0.0, 1.0);
+    change_microphones(move |mic| unsafe {
+        mic.SetMasterVolumeLevelScalar(level, std::ptr::null())?;
+        mic.SetMute(level <= 0.0, std::ptr::null())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

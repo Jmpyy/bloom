@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { accentFromPixels } from "../src/albumAccent";
+import { isNewer, tagVersion } from "../src/forkUpdates";
 import { greetingFor } from "../src/greeting";
 import {
 	agentAlertReducer as reduce,
@@ -244,4 +245,12 @@ test("the album accent follows vivid pixels, stays readable and skips grey art",
 	const [r, g, b] = accentFromPixels(pixels([120, 0, 0], [90, 90, 90]))!.match(/\d+/g)!.map(Number);
 	expect(r).toBeGreaterThan(g);
 	expect(0.2126 * r + 0.7152 * g + 0.0722 * b).toBeGreaterThan(145);
+});
+
+test("fork updates compare versions by number and read the release tag", () => {
+	expect(tagVersion("jmpyy-3.10.3")).toBe("3.10.3");
+	expect(tagVersion("nightly")).toBeNull();
+	expect(isNewer("3.10.3", "3.10.2")).toBe(true);
+	expect(isNewer("3.9.9", "3.10.0")).toBe(false);
+	expect(isNewer("3.10.2", "3.10.2")).toBe(false);
 });

@@ -283,7 +283,7 @@ fn process_alive(owner: Owner) -> bool {
 }
 
 /// (parent pid, exe name) for every running process.
-fn process_table() -> HashMap<u32, (u32, String)> {
+pub(crate) fn process_table() -> HashMap<u32, (u32, String)> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,

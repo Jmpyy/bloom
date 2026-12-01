@@ -1036,8 +1036,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
+| `fork.updateTo` | Update to {{version}} |
+| `fork.updateToDesc` | Opens the download page |
+| `fork.check` | Check for Updates |
+| `fork.checkFailed` | Couldn’t check. Click to try again. |
 | `fork.name` | Fork by Jmpyy |
-| `fork.downloads` | Downloads |
-| `fork.downloadsDesc` | New versions are installed by hand |
 | `fork.source` | Source Code |
 | `fork.sourceDesc` | Free software under the GPLv3 |

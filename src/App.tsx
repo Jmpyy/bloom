@@ -1211,6 +1211,7 @@ function App() {
 	}>({ available: false, volume: 1, is_muted: false, name: "" });
 	const [audioAppCount, setAudioAppCount] = useState<number | null>(null);
 	const previousMicVolume = useRef(0.85);
+	const micChangedAt = useRef(0);
 	const [edgeShineEnabled, setEdgeShineEnabled] = useState(
 		() => localStorage.getItem("bloom-edge-shine-enabled") !== "false"
 	);
@@ -2702,7 +2703,8 @@ function App() {
 				is_muted: boolean;
 				name: string;
 			}>("get_mic_state");
-			setMicState(state);
+			// A reading taken while the slider moves is already out of date.
+			if (Date.now() - micChangedAt.current > 1000) setMicState(state);
 			if (state.volume > 0 && !state.is_muted) previousMicVolume.current = state.volume;
 		} catch {}
 		try {
@@ -2896,7 +2898,13 @@ function App() {
 	};
 
 	const sendMicVolume = useTrailingThrottle((newVol: number) => {
-		invoke("set_mic_volume", { volume: newVol }).catch(() => {});
+		micChangedAt.current = Date.now();
+		invoke("set_mic_volume", { volume: newVol }).catch((e) => {
+			console.error("Failed to set mic volume:", e);
+			// Show the level Windows actually has.
+			micChangedAt.current = 0;
+			void refreshMicState();
+		});
 	}, 50);
 
 	const displayMicVolume = micState.is_muted ? 0 : micState.volume;
@@ -4678,7 +4686,7 @@ function App() {
 															>
 																{displayMicVolume > 0 ? <Mic size={14} /> : <MicOff size={14} />}
 															</button>
-															<span>{t("notch.commandCenter.micVolume")}</span>
+															<span title={micState.name}>{t("notch.commandCenter.micVolume")}</span>
 														</div>
 														<div className="cc-classic-slider-track">
 															<input
