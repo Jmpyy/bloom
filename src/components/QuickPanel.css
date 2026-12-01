@@ -537,3 +537,75 @@
 	font-size: 9.5px;
 	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.5));
 }
+
+/* Inline per-app audio mixer sub-panel inside the Command Center */
+.mixer-list {
+	gap: 6px;
+}
+
+.mixer-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 8px;
+	border-radius: 10px;
+	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.05));
+}
+
+.mixer-mute-btn {
+	flex: none;
+	width: 26px;
+	height: 26px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: none;
+	border-radius: 50%;
+	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.1));
+	color: var(--bloom-text, white);
+	cursor: pointer;
+	transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mixer-mute-btn:hover {
+	background: rgba(255, 255, 255, 0.18);
+}
+
+.mixer-mute-btn.muted {
+	color: #ff6b6b;
+	background: rgba(255, 107, 107, 0.14);
+}
+
+.mixer-info {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.mixer-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.mixer-name {
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.mixer-pct {
+	flex: none;
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.65));
+}
+
+.mixer-track {
+	height: 6px;
+}

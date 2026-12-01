@@ -54,7 +54,7 @@
 			"time24h": "24-Hour Time",
 			"time24hDesc": "Use 24-hour clock format",
 			"desktopMode": "Desktop PC Mode",
-			"desktopModeDesc": "Replace laptop controls (Wi-Fi, Bluetooth, Brightness, Battery) with Microphone and OBS controls",
+			"desktopModeDesc": "Replace laptop controls (Wi-Fi, Bluetooth, Brightness, Battery) with Mic, App Mixer, Screenshot and OBS controls",
 			"excludeFromCapture": "Hide from OBS / Screen Capture",
 			"excludeFromCaptureDesc": "Keep Bloom overlays invisible in OBS Display Capture and screen shares",
 			"lowBattery": "Low Battery Alert",
@@ -288,7 +288,17 @@
 			"visibleInObs": "Visible in OBS",
 			"obsHint": "Toggle hiding Bloom overlays from OBS Display Capture and screen shares",
 			"soundSettings": "Sound",
-			"openSoundSettings": "Open Windows Sound settings"
+			"openSoundSettings": "Open Windows Sound settings",
+			"appMixer": "App Mixer",
+			"appMixerHint": "Left-click for per-app volume mixer, Right-click for Windows Sound settings",
+			"refreshMixer": "Refresh audio apps",
+			"noAudioApps": "No active audio",
+			"audioApps_one": "{{count}} app",
+			"audioApps_other": "{{count}} apps",
+			"screenshot": "Screenshot",
+			"screenshotAction": "Snip screen",
+			"screenshotHint": "Capture screen with Windows Snipping Tool",
+			"lockScreen": "Lock PC"
 		}
 	},
 	"weather": {

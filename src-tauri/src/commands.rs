@@ -4733,6 +4733,8 @@ pub enum SystemAction {
     PowerOptions,
     NetworkConnections,
     TaskView,
+    Screenshot,
+    LockScreen,
 }
 
 #[tauri::command]
@@ -4772,6 +4774,11 @@ pub async fn open_system_action(action: SystemAction) -> Result<(), String> {
             SystemAction::TaskView => (
                 "explorer.exe".into(),
                 "shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}".into(),
+            ),
+            SystemAction::Screenshot => ("ms-screenclip:".into(), String::new()),
+            SystemAction::LockScreen => (
+                format!("{system}\\rundll32.exe"),
+                "user32.dll,LockWorkStation".into(),
             ),
         };
         let file: Vec<u16> = file.encode_utf16().chain(Some(0)).collect();
